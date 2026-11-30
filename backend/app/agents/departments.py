@@ -144,7 +144,7 @@ class VaishnaviDesignAgent(BaseAgent):
         project_id = task_context.get("project_id", "autonomia_proj")
         title = task_context.get("title", "UiPath Document Understanding")
         out_path = PROJECTS_DIR / project_id / "thumbnail.png"
-        mascot_path = Path("/home/arjun/Desktop/PROJECTS/UiPathAJIET/frontend/public/assets/branding/orbi-reference.png")
+        mascot_path = Path("/home/arjun/Desktop/PROJECTS/UiPathAJIET/frontend/public/assets/branding/auri_mascot_clean.jpg")
         thumb = self.generator.create_thumbnail(title, "UiPath Community AJIET Masterclass", out_path, mascot_path=mascot_path)
         return {"thumbnail": str(thumb)}
 

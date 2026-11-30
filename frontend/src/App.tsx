@@ -452,6 +452,7 @@ const AppInner: React.FC = () => {
         />
       )}
 
+      <TabErrorBoundary>
       <Suspense fallback={null}>
         {showApprovalsModal && (
           <ApprovalsModal
@@ -473,6 +474,7 @@ const AppInner: React.FC = () => {
           />
         )}
       </Suspense>
+      </TabErrorBoundary>
     </div>
   );
 };

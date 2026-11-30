@@ -15,6 +15,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from backend.app.config import BASE_DIR, DATA_DIR, PROJECTS_DIR, ASSETS_DIR, HOST, PORT
 from backend.app.database.session import init_db, AsyncSessionLocal
@@ -557,19 +558,47 @@ async def get_nemotron_status():
     }
 
 
+@app.get("/api/health")
 @app.get("/api/system/health")
 async def get_system_health():
-    """Floor 5 Technology & Infrastructure Health Report."""
+    """System & Infrastructure Health Report (DB, FFmpeg, Chrome, LLM, SMTP)."""
+    import os
     import shutil
+    from pathlib import Path
+    from backend.app.config import FFMPEG_PATH, LLM_PROVIDER
+
     total, used, free = shutil.disk_usage("/")
+
+    db_ok = False
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+            db_ok = True
+    except Exception:
+        db_ok = False
+
+    ffmpeg_ok = Path(FFMPEG_PATH).exists() or shutil.which("ffmpeg") is not None
+    chrome_ok = any(
+        Path(p).exists()
+        for p in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser")
+    )
+    smtp_configured = bool(os.getenv("GMAIL_ADDRESS") and os.getenv("GMAIL_APP_PASSWORD"))
+
     return {
-        "status": "HEALTHY",
+        "status": "HEALTHY" if db_ok else "DEGRADED",
         "disk_free_gb": free // (2**30),
         "disk_total_gb": total // (2**30),
-        "database": "SQLite (aiosqlite) Operational",
-        "video_pipeline": "imageio-ffmpeg Native Operational",
-        "speech_engine": "Harmonic TTS Operational",
-        "roster_health": GLOBAL_REGISTRY.get_roster_summary()
+        "checks": {
+            "database": db_ok,
+            "ffmpeg": ffmpeg_ok,
+            "chrome": chrome_ok,
+            "smtp_configured": smtp_configured,
+            "llm_provider": LLM_PROVIDER,
+        },
+        "database": "SQLite (aiosqlite) Operational" if db_ok else "Database Unreachable",
+        "video_pipeline": "FFmpeg Ready" if ffmpeg_ok else "FFmpeg Missing",
+        "speech_engine": "Edge TTS / Harmonic TTS Operational",
+        "roster_health": GLOBAL_REGISTRY.get_roster_summary(),
     }
 
 if __name__ == "__main__":

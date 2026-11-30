@@ -302,23 +302,98 @@ def _build_certificate_email_message(
         f"Hi {participant_name},\n\n"
         f"Thank you for participating in {event_title}, organized by UiPath Community AJIET.\n"
         f"Please find your Certificate of Participation attached to this email.\n\n"
-        f"Warm regards,\n"
-        f"Arjun R\n"
-        f"UiPath Student Developer Champion (SDC) AJIET\n"
+        f"Stay connected & share your achievement:\n"
+        f"- Tag us on LinkedIn: https://www.linkedin.com/in/uipath-sdc-b512a3452\n"
+        f"- Follow us on Instagram: https://www.instagram.com/uipathcommunity_ajiet?knvt=bWdpYWh0MzRtdzE3\n"
+        f"- Subscribe on YouTube: https://www.youtube.com/@uipathcommunityajiet\n\n"
+        f"Best regards,\n"
+        f"UiPath Community AJIET\n"
     )
     msg.add_alternative(
         f"""<!DOCTYPE html>
 <html>
-<body style="font-family: Arial, sans-serif; color: #0f172a; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #fa4616; margin-bottom: 8px;">Congratulations, {safe_name}!</h2>
-  <p>Thank you for actively participating in <strong>{safe_event}</strong>, organized by <strong>UiPath Community AJIET</strong>.</p>
-  <p>Your official <strong>Certificate of Participation</strong> is attached as a PDF to this email.</p>
-  <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-  <p style="font-size: 13px; color: #475569;">
-    Best regards,<br />
-    <strong>Arjun R</strong><br />
-    UiPath Student Developer Champion (SDC) AJIET
-  </p>
+<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f1f5f9; padding: 28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width: 600px; width: 100%; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);">
+          <!-- Top Accent Bar -->
+          <tr>
+            <td style="height: 5px; background-color: #fa4616; font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+          <!-- Dark Branded Header -->
+          <tr>
+            <td style="background-color: #0d0d0d; padding: 24px 28px;">
+              <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: #fa4616;">
+                UiPath Community AJIET &bull; Official E-Certificate
+              </p>
+              <h1 style="margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; color: #ffffff;">
+                Congratulations, {safe_name}!
+              </h1>
+            </td>
+          </tr>
+          <!-- Main Body -->
+          <tr>
+            <td style="padding: 28px;">
+              <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #334155;">
+                Thank you for actively participating in <strong>{safe_event}</strong>, organized by <strong>UiPath Community AJIET</strong>. We're thrilled to have had you with us!
+              </p>
+              <!-- Highlight Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; margin: 18px 0;">
+                <tr>
+                  <td style="padding: 16px 18px;">
+                    <p style="margin: 0 0 4px 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #c2410c;">
+                      Certificate Attached (PDF)
+                    </p>
+                    <p style="margin: 0; font-size: 14px; font-weight: 600; color: #0f172a;">
+                      {safe_event} &mdash; Certificate of Participation
+                    </p>
+                  </td>
+                </tr>
+              </table>
+              <!-- Social CTA Section -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin: 20px 0;">
+                <tr>
+                  <td style="padding: 18px;">
+                    <p style="margin: 0 0 6px 0; font-size: 14px; font-weight: 700; color: #0f172a;">
+                      Share your achievement &amp; stay connected!
+                    </p>
+                    <p style="margin: 0 0 14px 0; font-size: 13px; line-height: 1.5; color: #475569;">
+                      Posting your certificate on LinkedIn? Tag our chapter account so we can celebrate and repost your milestone!
+                    </p>
+                    <table role="presentation" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td style="padding-right: 8px; padding-bottom: 8px;">
+                          <a href="https://www.linkedin.com/in/uipath-sdc-b512a3452" style="display: inline-block; padding: 9px 14px; background-color: #0a66c2; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 700; border-radius: 6px;">
+                            Tag us on LinkedIn
+                          </a>
+                        </td>
+                        <td style="padding-right: 8px; padding-bottom: 8px;">
+                          <a href="https://www.instagram.com/uipathcommunity_ajiet?knvt=bWdpYWh0MzRtdzE3" style="display: inline-block; padding: 9px 14px; background-color: #fa4616; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 700; border-radius: 6px;">
+                            Follow on Instagram
+                          </a>
+                        </td>
+                        <td style="padding-bottom: 8px;">
+                          <a href="https://www.youtube.com/@uipathcommunityajiet" style="display: inline-block; padding: 9px 14px; background-color: #0f172a; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 700; border-radius: 6px;">
+                            Subscribe on YouTube
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+              <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 22px 0 16px 0;" />
+              <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #475569;">
+                Best regards,<br />
+                <strong style="color: #0f172a;">UiPath Community AJIET</strong>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>""",
         subtype="html",
