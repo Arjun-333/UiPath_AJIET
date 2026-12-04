@@ -196,6 +196,42 @@ class VideoQAService:
             })
             score -= 20.0
 
+        # Enhanced Phase 2.15.2 full-decode & audio tail continuity validation
+        if info["has_audio"] and info.get("duration", 0.0) >= 4.0:
+            try:
+                from backend.app.media.engine_adapter import validate_decoded_audio_tail
+                tail_qa = validate_decoded_audio_tail(video_path, float(info["duration"]), video_path.parent / ".qa_tmp")
+                if not tail_qa.get("full_decode_ok", True):
+                    defects.append({
+                        "defect_id": f"def_tech_{uuid.uuid4().hex[:6]}",
+                        "scene_id": "global",
+                        "timestamp_range": [0.0, info["duration"]],
+                        "severity": DefectSeverity.CRITICAL,
+                        "category": DefectCategory.TECHNICAL,
+                        "explanation": "FFmpeg full stream decode reported stream/container errors.",
+                        "evidence": tail_qa,
+                        "recommended_correction": "Re-mux export with clean H.264/AAC timestamps.",
+                        "responsible_agent": "darshan_director",
+                        "correction_status": "detected"
+                    })
+                    score -= 30.0
+                elif tail_qa.get("decoded_tail_rms_dbfs") and not tail_qa.get("audible_pre_fade_tail", True):
+                    defects.append({
+                        "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                        "scene_id": "global",
+                        "timestamp_range": [max(0.0, info["duration"] - 4.0), info["duration"]],
+                        "severity": DefectSeverity.HIGH,
+                        "category": DefectCategory.AUDIO,
+                        "explanation": "Audio bed drops below -75 dBFS before the final fade-out window (possible sidechain EOF cut).",
+                        "evidence": tail_qa,
+                        "recommended_correction": "Re-mix audio with Phase 2.15.2 sidechain apad continuity.",
+                        "responsible_agent": "darshan_director",
+                        "correction_status": "detected"
+                    })
+                    score -= 15.0
+            except Exception as exc:
+                LOGGER.warning("Tail audio QA check skipped: %s", exc)
+
         return defects, max(0.0, score)
 
     def inspect_visuals(self, manifest: Dict[str, Any], project_dir: Path) -> Tuple[List[Dict[str, Any]], float]:

@@ -74,3 +74,10 @@ def generate_ambient_bed(duration_seconds: float, output_path: str | Path, sampl
         wf.writeframes(bytes(raw_bytes))
 
     return out_p
+
+
+try:
+    from autonomia_media_engine.audio.generator import generate_scene_sfx, make_original_ambient_music
+    from autonomia_media_engine.audio.mixer import mix_voice_music_sfx, pcm_rms_dbfs
+except ImportError:  # pragma: no cover
+    pass
