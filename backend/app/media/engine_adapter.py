@@ -164,7 +164,11 @@ def _render_custom_scene_images(
         narration_str = str(sc.get("narration") or sc.get("title") or project_title).strip()
         first_sentence = re.split(r"(?<=[.!?])\s+", narration_str)[0][:130]
 
-        fmt = select_visual_format_from_narration(sc, idx, last_format)
+        explicit_fmt = str(sc.get("visual_format") or "").strip().lower()
+        if explicit_fmt in _CREATIVE_FORMATS and explicit_fmt != last_format:
+            fmt = explicit_fmt
+        else:
+            fmt = select_visual_format_from_narration(sc, idx, last_format)
         last_format = fmt
         sc["visual_format"] = fmt
 
@@ -180,10 +184,12 @@ def _render_custom_scene_images(
                 "activeStep": beat_idx,
                 "isShort": total <= 12 or any(k in project_title.lower() for k in ("short", "reel", "2027", "job", "career")),
                 "visualFormat": fmt,
+                "environmentTheme": str(sc.get("environment_theme") or ""),
+                "narrativeAct": str(sc.get("narrative_act") or ""),
                 "keyStat": str(sc.get("key_stat") or ""),
                 "topic": project_title,
                 "chapter": sc.get("chapter") or f"Scene {idx + 1}",
-                "title": sc.get("title") or project_title,
+                "title": sc.get("headline") or sc.get("title") or project_title,
                 "visualType": sc.get("visual_type") or "studio_ide_walkthrough",
                 "points": [str(p)[:90] for p in steps[:4]],
                 "narrationHook": first_sentence,
@@ -410,6 +416,15 @@ def render_cinematic_project(
     )
     min_required_scenes = 10 if is_short else 25
     raw_scenes = _ensure_min_scenes(raw_scenes, min_required_scenes, project_title)
+
+    # Pre-render Scene-Planning & Creative-Direction Layer
+    from backend.app.media.creative_director import CreativeDirector
+    direction_plan, raw_scenes = CreativeDirector().direct_project(
+        project_id,
+        {**script_data, "scenes": raw_scenes},
+        out_dir,
+        is_short=is_short,
+    )
     tts_speed = 1.20 if is_short else 1.04
 
     # 1. Synthesize voiceovers and measure exact durations
@@ -422,14 +437,19 @@ def render_cinematic_project(
         narration_text = str(sc_copy.get("narration") or sc_copy.get("title") or project_title).strip()
         audio_file = out_dir / "audio" / f"{scene_id}.wav"
         pacing = str(sc_copy.get("pacing") or "").lower()
-        scene_speed = 1.20 if (is_short or pacing == "fast") else (0.96 if pacing == "slow" else tts_speed)
+        planned_speed = sc_copy.get("tts_speed")
+        scene_speed = (
+            float(planned_speed)
+            if isinstance(planned_speed, (int, float))
+            else (1.20 if (is_short or pacing == "fast") else (0.96 if pacing == "slow" else tts_speed))
+        )
         tts.synthesize_speech(narration_text, audio_file, speed=scene_speed)
 
         with wave.open(str(audio_file), "rb") as wf:
             voice_dur = wf.getnframes() / float(wf.getframerate() or 24000)
 
         min_slot = 2.6 if is_short else 5.0
-        pad = 0.25 if is_short else 0.75
+        pad = float(sc_copy.get("pause_after_s") or (0.25 if is_short else 0.75))
         slot_dur = round(max(voice_dur + pad, min_slot), 3)
         start = round(cursor, 3)
         end = round(cursor + slot_dur, 3)
@@ -573,12 +593,23 @@ def render_cinematic_project(
         "updated_at": datetime.utcnow().isoformat(),
         "status": "draft",
         "total_duration": total_duration,
+        "creative_direction_plan": str(out_dir / "creative_direction_plan.json"),
+        "creative_treatment": {
+            "format_type": direction_plan.format_type,
+            "tone_profile": direction_plan.tone_profile,
+            "visual_identity": direction_plan.visual_identity,
+        },
         "creative_plan": [
             {
                 "scene_id": s.get("scene_id"),
                 "chapter": s.get("chapter"),
+                "narrative_act": s.get("narrative_act"),
+                "narrative_purpose": s.get("narrative_purpose"),
+                "visual_concept": s.get("visual_concept"),
                 "visual_format": s.get("visual_format"),
+                "environment_theme": s.get("environment_theme"),
                 "emotion": s.get("emotion"),
+                "emotional_direction": s.get("emotional_direction"),
                 "pacing": s.get("pacing"),
                 "camera_motion": s.get("camera_motion"),
                 "transition_out": s.get("transition_out"),

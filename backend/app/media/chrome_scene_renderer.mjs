@@ -54,9 +54,13 @@ function buildSceneHtml(job) {
 
   if (CREATIVE_FORMATS.has(visualFormat) || isVertical) {
     const fmt = CREATIVE_FORMATS.has(visualFormat) ? visualFormat : 'split_comparison';
-    const isLight = fmt === 'kinetic_quote' || fmt === 'timeline_roadmap';
+    const envTheme = String(job.environmentTheme || '').toLowerCase();
+    const isLight = envTheme ? envTheme === 'light' : (fmt === 'kinetic_quote' || fmt === 'timeline_roadmap');
+    const isNeutral = envTheme === 'neutral';
     const bgCss = isLight
       ? 'linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%)'
+      : isNeutral
+      ? 'radial-gradient(circle at 80% 25%, rgba(56,189,248,0.14), transparent 50%), linear-gradient(135deg, #111827 0%, #1e293b 100%)'
       : fmt === 'myth_vs_reality'
       ? 'radial-gradient(circle at 20% 20%, rgba(244,63,94,0.12), transparent 45%), radial-gradient(circle at 80% 80%, rgba(16,185,129,0.14), transparent 45%), #090b10'
       : 'radial-gradient(circle at 80% 35%, rgba(250,70,22,0.22), transparent 52%), linear-gradient(135deg, #07090e 0%, #10141f 100%)';

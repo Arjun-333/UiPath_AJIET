@@ -645,6 +645,22 @@ class VideoQAService:
         narration_ratio = narrated / max(1, len(scenes))
         narration_sync = round(narration_ratio * 100.0, 1)
 
+        # 6. Pre-render creative-direction plan check (advisory when project_dir exists)
+        has_direction_plan = bool(
+            (project_dir and (project_dir / "creative_direction_plan.json").exists())
+            or manifest.get("creative_direction_plan")
+            or any(s.get("narrative_purpose") and s.get("visual_concept") for s in scenes)
+        )
+        if project_dir and not has_direction_plan:
+            advisories.append({
+                "defect_id": f"CREATIVE-DIR-{uuid.uuid4().hex[:6]}",
+                "scene_id": None,
+                "severity": DefectSeverity.MEDIUM,
+                "category": DefectCategory.STORY,
+                "explanation": "Missing pre-render creative_direction_plan.json blueprint.",
+                "recommended_correction": "Run CreativeDirector().direct_project() before rendering.",
+            })
+
         creative_score = (
             visual_variety * 0.25
             + motion_beats * 0.25

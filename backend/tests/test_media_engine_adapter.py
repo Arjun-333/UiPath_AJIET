@@ -7,6 +7,7 @@ import wave
 import autonomia_media_engine as ame
 
 from backend.app.media.audio_bed import generate_ambient_bed, pcm_rms_dbfs
+from backend.app.media.creative_director import CreativeDirector
 from backend.app.media.engine_adapter import (
     _ensure_min_scenes,
     make_original_ambient_music,
@@ -128,3 +129,37 @@ def test_creative_qa_scoring():
     poor_score, _, poor_advisories = qa.inspect_creative_quality(poor_manifest)
     assert poor_score < 70.0
     assert len(poor_advisories) >= 3
+
+
+def test_creative_director_pre_render_planning(tmp_path: Path):
+    script_data = {
+        "title": "How Automation & RPA Positively Impact Jobs in 2027",
+        "scenes": [
+            {"title": "2027 Shift", "narration": "By 2027, 85% of repetitive work is automated, freeing humans for creative strategy."},
+            {"title": "The Myth", "narration": "Many fear robots replace workers, but the reality is human augmentation."},
+            {"title": "How It Works", "narration": "First bots extract invoices, then humans review edge cases and approve."},
+            {"title": "Roadmap to 2027", "narration": "From 2025 to 2027, upskilling turns operators into automation architects."},
+            {"title": "Your Next Step", "narration": "Start learning UiPath Studio today to lead the 2027 workforce."},
+        ],
+    }
+    director = CreativeDirector()
+    plan, enriched = director.direct_project("proj_dir_test", script_data, tmp_path, is_short=True)
+
+    assert (tmp_path / "creative_direction_plan.json").is_file()
+    assert plan.format_type == "short"
+    assert plan.tone_profile == "inspiring_editorial"
+    assert len(enriched) == 5
+
+    # Continuity: no consecutive identical visual_format or camera_motion
+    for i in range(1, len(plan.scenes)):
+        assert plan.scenes[i].visual_format != plan.scenes[i - 1].visual_format
+        assert plan.scenes[i].camera_motion != plan.scenes[i - 1].camera_motion
+
+    # Every scene has all 5 Creative Direction dimensions populated
+    for sc in enriched:
+        assert sc["narrative_purpose"]
+        assert sc["visual_concept"]
+        assert sc["emotional_direction"]
+        assert sc["environment_theme"] in ("dark", "light", "neutral")
+        assert len(sc["beat_plan"]) == 3
+        assert sc["tts_speed"] >= 1.10
