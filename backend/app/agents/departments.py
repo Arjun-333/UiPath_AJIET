@@ -112,10 +112,17 @@ class ShrinithiScriptAgent(BaseAgent):
 
     async def execute(self, task_context: Dict[str, Any]) -> Dict[str, Any]:
         prompt = task_context.get("prompt", "UiPath Document Understanding")
+        is_short = any(k in prompt.lower() for k in ("short", "reel", "60s", "60 sec"))
+        duration_instruction = (
+            "Return ONLY valid JSON with keys 'title' and 'scenes' (4 punchy scenes). "
+            "Target a ~50-second YouTube Short / Reel (~130 spoken words total, ~32 words per scene)."
+            if is_short
+            else "Return ONLY valid JSON with keys 'title' and 'scenes' (6 scenes). "
+                 "Target a ~5-minute YouTube tutorial (~750 spoken words total, ~125 words per scene)."
+        )
         system_prompt = (
             "You are Shrinithi, Lead Scriptwriter for UiPath Community AJIET. "
-            "Return ONLY valid JSON with keys 'title' and 'scenes' (6 scenes). "
-            "Target a ~5-minute YouTube tutorial (~750 spoken words total, ~125 words per scene). "
+            f"{duration_instruction} "
             "Each scene must include: scene_number, chapter, title, visual_type "
             "(one of: challenge_comparison, studio_ide_walkthrough, workflow_sequence_builder, "
             "variables_data_manager, live_execution_console, deployment_outro), steps (3-4 short bullets), and narration."

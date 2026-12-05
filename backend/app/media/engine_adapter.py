@@ -91,9 +91,76 @@ def kokoro_runtime_available() -> bool:
         return False
 
 
+def _render_custom_scene_images(
+    project_title: str,
+    scenes: List[Dict[str, Any]],
+    out_dir: Path,
+) -> Dict[str, Path]:
+    """
+    Render prompt-tailored 1920x1080 visual slides per scene using `chrome_scene_renderer.mjs`
+    so every video has fresh visuals matching the exact CEO prompt & Nemotron script.
+    """
+    import json
+    import re
+    import subprocess
+
+    chrome_script = Path(__file__).resolve().parent / "chrome_scene_renderer.mjs"
+    if not chrome_script.is_file():
+        return {}
+
+    slides_dir = out_dir / "custom_slides"
+    slides_dir.mkdir(parents=True, exist_ok=True)
+    jobs: List[Dict[str, Any]] = []
+    mapping: Dict[str, Path] = {}
+    total = len(scenes)
+
+    for idx, sc in enumerate(scenes):
+        shot_id = sc.get("scene_id") or f"scene_{idx + 1:02d}"
+        out_png = slides_dir / f"{shot_id}.png"
+        steps = sc.get("steps") or []
+        if not steps and sc.get("narration"):
+            sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", str(sc["narration"])) if len(s.strip()) > 12]
+            steps = sents[:4]
+        if not steps:
+            steps = [str(sc.get("title") or project_title)]
+
+        jobs.append({
+            "width": 1920,
+            "height": 1080,
+            "sceneIndex": idx,
+            "totalScenes": total,
+            "activeStep": 2,  # Show all progressive steps/bullets on the slide
+            "topic": project_title,
+            "chapter": sc.get("chapter") or f"Scene {idx + 1}",
+            "title": sc.get("title") or project_title,
+            "visualType": sc.get("visual_type") or "studio_ide_walkthrough",
+            "points": [str(p)[:90] for p in steps[:4]],
+            "outputPath": str(out_png),
+        })
+        mapping[shot_id] = out_png
+
+    jobs_file = slides_dir / "jobs.json"
+    jobs_file.write_text(json.dumps(jobs), encoding="utf-8")
+    try:
+        proc = subprocess.run(
+            ["node", str(chrome_script), str(jobs_file)],
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        if proc.returncode != 0:
+            LOGGER.warning("chrome_scene_renderer failed: %s", (proc.stderr or proc.stdout)[-400:])
+            return {}
+        return {k: v for k, v in mapping.items() if v.is_file() and v.stat().st_size > 0}
+    except Exception as exc:
+        LOGGER.warning("Custom scene slide rendering failed (%s); falling back to bundled stills.", exc)
+        return {}
+
+
 def script_to_scene_specs(
     script_data: Dict[str, Any],
     default_scene_seconds: float = 8.0,
+    custom_images: Optional[Dict[str, Path]] = None,
 ) -> Tuple[List[SceneSpec], Dict[str, str]]:
     """Convert an AUTONOMIA `script_data` dict into ordered `SceneSpec`s + narration map."""
     raw_scenes = script_data.get("scenes", [])
@@ -119,13 +186,16 @@ def script_to_scene_specs(
         line1 = " ".join(words[:mid]) if words else f"Scene {idx + 1}"
         line2 = " ".join(words[mid:]) if len(words) > 1 else "AUTONOMIA"
 
-        is_ui_shot = idx == len(raw_scenes) - 2 and _PRODUCT_UI_PATH.is_file()
-        if is_ui_shot:
-            img = _PRODUCT_UI_PATH
-        elif _DEFAULT_STILLS:
-            img = _DEFAULT_STILLS[idx % len(_DEFAULT_STILLS)]
+        if custom_images and shot_id in custom_images and custom_images[shot_id].is_file():
+            img = custom_images[shot_id]
         else:
-            raise FileNotFoundError("No bundled cinematic stills found in autonomia_media_engine")
+            is_ui_shot = idx == len(raw_scenes) - 2 and _PRODUCT_UI_PATH.is_file()
+            if is_ui_shot:
+                img = _PRODUCT_UI_PATH
+            elif _DEFAULT_STILLS:
+                img = _DEFAULT_STILLS[idx % len(_DEFAULT_STILLS)]
+            else:
+                raise FileNotFoundError("No bundled cinematic stills found in autonomia_media_engine")
 
         spec = SceneSpec(
             shot_id=shot_id,
@@ -259,7 +329,8 @@ def render_cinematic_project(
         fps=24,
         fade_out_start_seconds=max(0.0, total_duration - 1.5),
     )
-    specs, _ = script_to_scene_specs({"title": project_title, "scenes": structured_scenes})
+    custom_images = _render_custom_scene_images(project_title, structured_scenes, run_dir)
+    specs, _ = script_to_scene_specs({"title": project_title, "scenes": structured_scenes}, custom_images=custom_images)
 
     # 2. Render cinematic 1080p visual master (zoompan + xfade)
     video_only = render_visual_master(specs, run_dir, cfg)

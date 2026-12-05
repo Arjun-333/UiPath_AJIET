@@ -19,6 +19,8 @@ def _extract_punchy_hook(raw_title: str, fallback_subtitle: str) -> tuple[str, s
     t = raw_title.strip()
     low = t.lower()
 
+    if "2027" in low or "job" in low or "career" in low:
+        return "2027 JOBS & RPA BOOM!", "How Automation Empowers Careers"
     if "queue" in low:
         return "SCALE BOTS 10X FASTER!", "UiPath Orchestrator Queues Explained"
     if "orchestrator" in low or "trigger" in low:
