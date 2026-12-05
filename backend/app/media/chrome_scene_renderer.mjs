@@ -37,6 +37,50 @@ function buildSceneHtml(job) {
   const mascotDataUrl = loadImageDataUrl(mascotPath);
   const safeHook = escapeHtml(narrationHook || title);
 
+  if (job.isShort) {
+    const accents = ['#fa4616', '#38bdf8', '#10b981', '#fbbf24'];
+    const accent = accents[sceneIndex % accents.length];
+    const cards = (points.length ? points : [title]).slice(0, 3).map((pt, i) => `
+      <div style="display:flex;align-items:center;gap:18px;padding:22px 26px;border-radius:18px;background:rgba(15,18,26,0.88);border:1.5px solid rgba(255,255,255,0.12);border-left:6px solid ${accent};box-shadow:0 12px 32px rgba(0,0,0,0.45);">
+        <div style="width:42px;height:42px;border-radius:12px;background:${accent};color:#050507;font-weight:900;font-size:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">0${i + 1}</div>
+        <div style="font-size:26px;font-weight:700;color:#f8fafc;line-height:1.25;">${escapeHtml(pt)}</div>
+      </div>
+    `).join('');
+
+    return `<!DOCTYPE html>
+<html><head><meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: ${width}px; height: ${height}px; overflow: hidden; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background: #050507; color: #fff; }
+  .bg { position: relative; width: 100%; height: 100%; padding: 64px 80px; display: flex; flex-direction: column; justify-content: space-between;
+    background: radial-gradient(circle at 78% 45%, rgba(250,70,22,0.28), transparent 52%), radial-gradient(circle at 15% 85%, rgba(56,189,248,0.14), transparent 45%), linear-gradient(135deg, #050507 0%, #0d1018 100%); }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px); background-size: 56px 56px; pointer-events: none; }
+  .top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; }
+  .pill { padding: 10px 22px; border-radius: 999px; background: rgba(250,70,22,0.16); border: 1.5px solid #fa4616; font-size: 18px; font-weight: 800; letter-spacing: 1px; color: #fff; text-transform: uppercase; }
+  .step { font-size: 18px; font-weight: 800; letter-spacing: 2px; color: ${accent}; text-transform: uppercase; }
+  .main { position: relative; z-index: 2; display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 56px; align-items: center; flex: 1; }
+  .headline { font-size: 64px; font-weight: 900; line-height: 1.08; letter-spacing: -1.5px; margin-bottom: 28px; text-shadow: 0 8px 28px rgba(0,0,0,0.65); }
+  .cards { display: flex; flex-direction: column; gap: 18px; }
+  .host { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .host-ring { width: 340px; height: 340px; border-radius: 50%; overflow: hidden; border: 5px solid ${accent}; background: #050507; box-shadow: 0 24px 60px rgba(250,70,22,0.35); }
+  .host-ring img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.36) translateY(34px); }
+  .bubble { width: 100%; padding: 20px 24px; border-radius: 20px; background: rgba(12,16,24,0.92); border: 2px solid ${accent}; font-size: 22px; font-weight: 600; line-height: 1.35; color: #f1f5f9; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.5); }
+  .bar { position: relative; z-index: 2; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; }
+  .bar-fill { width: ${Math.round(((sceneIndex + 1) / Math.max(1, totalScenes)) * 100)}%; height: 100%; background: linear-gradient(90deg, #fa4616, ${accent}); }
+</style></head>
+<body><div class="bg"><div class="grid"></div>
+  <div class="top"><span class="pill">UiPath Community AJIET &bull; ${escapeHtml(chapter)}</span><span class="step">SCENE ${sceneIndex + 1} / ${totalScenes}</span></div>
+  <div class="main">
+    <div><h1 class="headline">${escapeHtml(title)}</h1><div class="cards">${cards}</div></div>
+    <div class="host">
+      ${mascotDataUrl ? `<div class="host-ring"><img src="${mascotDataUrl}" alt="AURI" /></div>` : ''}
+      <div class="bubble">&ldquo;${safeHook}&rdquo;</div>
+    </div>
+  </div>
+  <div class="bar"><div class="bar-fill"></div></div>
+</div></body></html>`;
+  }
+
   const p0 = escapeHtml(points[0] || `Initialize ${topic} scope`);
   const p1 = escapeHtml(points[1] || 'Configure modern unified selectors');
   const p2 = escapeHtml(points[2] || 'Validate data schema and queues');

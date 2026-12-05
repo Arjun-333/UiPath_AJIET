@@ -134,6 +134,7 @@ def _render_custom_scene_images(
             "sceneIndex": idx,
             "totalScenes": total,
             "activeStep": 2,  # Show all progressive steps/bullets on the slide
+            "isShort": total <= 4 or any(k in project_title.lower() for k in ("short", "reel", "2027", "job", "career")),
             "topic": project_title,
             "chapter": sc.get("chapter") or f"Scene {idx + 1}",
             "title": sc.get("title") or project_title,
