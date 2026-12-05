@@ -292,6 +292,50 @@ def validate_decoded_audio_tail(video_path: Path, expected_duration: float, work
     }
 
 
+def _ensure_min_scenes(
+    scenes: List[Dict[str, Any]],
+    min_scenes: int,
+    project_title: str,
+) -> List[Dict[str, Any]]:
+    """Expand/split multi-sentence scenes cleanly so Shorts have >=10 scenes and Videos have >=25 scenes."""
+    import re
+    out = [dict(s) for s in scenes] if scenes else [{"title": project_title, "narration": project_title}]
+    formats = ("hero_stat", "myth_vs_reality", "pipeline_flow", "timeline_roadmap", "kinetic_quote", "split_comparison")
+    safety = 0
+    while len(out) < min_scenes and safety < 60:
+        safety += 1
+        # Split the longest narration scene in half at sentence/word boundary
+        idx = max(range(len(out)), key=lambda i: len(str(out[i].get("narration") or "")))
+        src = out[idx]
+        text = str(src.get("narration") or src.get("title") or project_title).strip()
+        sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+        if len(sents) >= 2:
+            mid = len(sents) // 2
+            part1, part2 = " ".join(sents[:mid]), " ".join(sents[mid:])
+        else:
+            words = text.split()
+            if len(words) >= 6:
+                mid = len(words) // 2
+                part1, part2 = " ".join(words[:mid]), " ".join(words[mid:])
+            else:
+                part1 = text
+                part2 = f"{src.get('title') or project_title} — key insight for UiPath Community AJIET."
+
+        s1 = dict(src)
+        s1["narration"] = part1
+        s2 = dict(src)
+        s2["scene_id"] = None
+        s2["title"] = f"{src.get('title') or project_title} (Part 2)" if "(Part" not in str(src.get("title") or "") else str(src.get("title"))
+        s2["narration"] = part2
+        s2["visual_format"] = formats[(idx + safety) % len(formats)]
+        out[idx:idx + 1] = [s1, s2]
+
+    for i, s in enumerate(out):
+        s["scene_id"] = f"scene_{i + 1:02d}"
+        s["scene_number"] = i + 1
+    return out
+
+
 def render_cinematic_project(
     project_id: str,
     script_data: Dict[str, Any],
@@ -321,8 +365,12 @@ def render_cinematic_project(
     else:
         project_title = str(raw_title)
     raw_scenes = script_data.get("scenes", []) or [{"title": project_title, "narration": project_title}]
-    is_short = len(raw_scenes) <= 4 or any(k in project_title.lower() for k in ("short", "reel", "2027"))
-    tts_speed = 1.18 if is_short else 1.04
+    is_short = any(k in project_title.lower() for k in ("short", "reel", "60s")) or (
+        len(raw_scenes) <= 12 and any(k in str(script_data).lower() for k in ("yt short", "youtube short", "instagram reel"))
+    )
+    min_required_scenes = 10 if is_short else 25
+    raw_scenes = _ensure_min_scenes(raw_scenes, min_required_scenes, project_title)
+    tts_speed = 1.20 if is_short else 1.04
 
     # 1. Synthesize voiceovers and measure exact durations
     structured_scenes: List[Dict[str, Any]] = []
@@ -334,13 +382,15 @@ def render_cinematic_project(
         narration_text = str(sc_copy.get("narration") or sc_copy.get("title") or project_title).strip()
         audio_file = out_dir / "audio" / f"{scene_id}.wav"
         pacing = str(sc_copy.get("pacing") or "").lower()
-        scene_speed = 1.16 if (is_short or pacing == "fast") else (0.96 if pacing == "slow" else tts_speed)
+        scene_speed = 1.20 if (is_short or pacing == "fast") else (0.96 if pacing == "slow" else tts_speed)
         tts.synthesize_speech(narration_text, audio_file, speed=scene_speed)
 
         with wave.open(str(audio_file), "rb") as wf:
             voice_dur = wf.getnframes() / float(wf.getframerate() or 24000)
 
-        slot_dur = round(max(voice_dur + 0.65, 4.5), 3)
+        min_slot = 2.6 if is_short else 5.0
+        pad = 0.25 if is_short else 0.75
+        slot_dur = round(max(voice_dur + pad, min_slot), 3)
         start = round(cursor, 3)
         end = round(cursor + slot_dur, 3)
         cursor = end
@@ -356,9 +406,34 @@ def render_cinematic_project(
         sc_copy.setdefault("generation_history", [{"action": "cinematic_media_engine", "timestamp": datetime.utcnow().isoformat()}])
         structured_scenes.append(sc_copy)
 
-        voice_tracks.append(VoiceTrack(shot_id=scene_id, path=audio_file, start=start + 0.15, duration=voice_dur, text=narration_text))
+        voice_tracks.append(VoiceTrack(shot_id=scene_id, path=audio_file, start=start + 0.08, duration=voice_dur, text=narration_text))
 
+    # Enforce duration contracts: Short <= 60s max, Full Video >= 300s (5 mins) min
     total_duration = round(cursor, 3)
+    if is_short and total_duration > 59.0:
+        scale = 58.0 / total_duration
+        cursor = 0.0
+        for idx, sc_copy in enumerate(structured_scenes):
+            new_dur = round(max(2.2, sc_copy["duration"] * scale), 3)
+            sc_copy["start_timestamp"] = round(cursor, 3)
+            sc_copy["end_timestamp"] = round(cursor + new_dur, 3)
+            sc_copy["duration"] = new_dur
+            vt = voice_tracks[idx]
+            voice_tracks[idx] = VoiceTrack(vt.shot_id, vt.path, sc_copy["start_timestamp"] + 0.05, min(vt.duration, new_dur - 0.1), vt.text)
+            cursor = sc_copy["end_timestamp"]
+        total_duration = round(cursor, 3)
+    elif not is_short and total_duration < 300.0:
+        extra_per_scene = (302.0 - total_duration) / len(structured_scenes)
+        cursor = 0.0
+        for idx, sc_copy in enumerate(structured_scenes):
+            new_dur = round(sc_copy["duration"] + extra_per_scene, 3)
+            sc_copy["start_timestamp"] = round(cursor, 3)
+            sc_copy["end_timestamp"] = round(cursor + new_dur, 3)
+            sc_copy["duration"] = new_dur
+            vt = voice_tracks[idx]
+            voice_tracks[idx] = VoiceTrack(vt.shot_id, vt.path, sc_copy["start_timestamp"] + 0.15, vt.duration, vt.text)
+            cursor = sc_copy["end_timestamp"]
+        total_duration = round(cursor, 3)
     cfg = resolve_engine_config(
         width=1920,
         height=1080,

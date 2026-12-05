@@ -169,7 +169,7 @@ function buildSceneHtml(job) {
 <html><head><meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: ${width}px; height: ${height}px; overflow: hidden; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background: #050507; }
+  html, body { width: ${width}px; height: ${height}px; overflow: hidden; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background: #050507; letter-spacing: 0.015em; word-spacing: 0.08em; line-height: 1.4; }
   .wrap { position: relative; width: 100%; height: 100%; padding: ${isVertical ? '64px 56px' : '52px 72px'}; display: flex; flex-direction: column; justify-content: space-between; background: ${bgCss}; }
   .top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; }
   .pill { padding: 10px 20px; border-radius: 999px; background: rgba(250,70,22,0.14); border: 1.5px solid ${accent}; font-size: 16px; font-weight: 800; letter-spacing: 0.8px; color: ${textPrimary}; text-transform: uppercase; }

@@ -114,11 +114,11 @@ class ShrinithiScriptAgent(BaseAgent):
         prompt = task_context.get("prompt", "UiPath Document Understanding")
         is_short = any(k in prompt.lower() for k in ("short", "reel", "60s", "60 sec"))
         duration_instruction = (
-            "Return ONLY valid JSON with keys 'title' (string) and 'scenes' (4 punchy scenes). "
-            "Target a ~50-second YouTube Short / Reel (~130 spoken words total, ~32 words per scene)."
+            "Return ONLY valid JSON with keys 'title' (string) and 'scenes' (AT LEAST 10 scenes, ideally 10-12 fast-paced scenes). "
+            "Target 45-58 seconds total (STRICTLY under 60 seconds max, ~12-15 spoken words per scene, ~140 words total)."
             if is_short
-            else "Return ONLY valid JSON with keys 'title' (string) and 'scenes' (6 scenes). "
-                 "Target a ~5-minute YouTube tutorial (~750 spoken words total, ~125 words per scene)."
+            else "Return ONLY valid JSON with keys 'title' (string) and 'scenes' (AT LEAST 25 scenes, ideally 25-28 scenes). "
+                 "Target 5 to 6 minutes total (AT LEAST 300 seconds, ~30-35 spoken words per scene, ~800 words total)."
         )
         system_prompt = (
             "You are Shrinithi, Creative Director & Lead Scriptwriter for UiPath Community AJIET. "

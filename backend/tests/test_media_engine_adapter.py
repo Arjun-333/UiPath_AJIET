@@ -8,6 +8,7 @@ import autonomia_media_engine as ame
 
 from backend.app.media.audio_bed import generate_ambient_bed, pcm_rms_dbfs
 from backend.app.media.engine_adapter import (
+    _ensure_min_scenes,
     make_original_ambient_music,
     resolve_engine_config,
     script_to_scene_specs,
@@ -53,3 +54,16 @@ def test_audio_bed_and_pcm_rms_dbfs(tmp_path: Path):
     make_original_ambient_music(ame_bed, 5.0, sample_rate=48000)
     assert ame_bed.is_file()
     assert pcm_rms_dbfs(ame_bed, 1.0, 3.5) > -60.0
+
+
+def test_ensure_min_scenes_short_and_full_video():
+    base = [
+        {"title": "Intro", "narration": "First sentence here. Second sentence here. Third sentence here."},
+        {"title": "Core", "narration": "Fourth sentence here. Fifth sentence here. Sixth sentence here."},
+    ]
+    short_scenes = _ensure_min_scenes(base, 10, "YT Short Test")
+    assert len(short_scenes) >= 10
+    assert all(s["scene_id"].startswith("scene_") for s in short_scenes)
+
+    full_scenes = _ensure_min_scenes(base, 25, "Full Tutorial Test")
+    assert len(full_scenes) >= 25
