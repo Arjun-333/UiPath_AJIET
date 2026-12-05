@@ -181,6 +181,140 @@ def validate_decoded_audio_tail(video_path: Path, expected_duration: float, work
     }
 
 
+def render_cinematic_project(
+    project_id: str,
+    script_data: Dict[str, Any],
+    output_dir: str | Path,
+    tts_engine: Any = None,
+) -> Dict[str, str]:
+    """
+    Renders a full 16:9 Master + 9:16 Reel + SRT/ASS + Chapters + Manifest using
+    `autonomia_media_engine`'s cinematic zoompan renderer and Phase 2.15.2 sidechain mixer.
+    """
+    import json
+    from datetime import datetime
+    from backend.app.media.subtitle_generator import SubtitleGenerator
+    from backend.app.media.tts_engine import TTSEngine
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    run_dir = out_dir / ".ame_work"
+    for sub in ("audio", "voice_tracks", "shot_clips", "image_beats", "text_layers", "reports", "visual_review"):
+        (run_dir / sub).mkdir(parents=True, exist_ok=True)
+    (out_dir / "audio").mkdir(parents=True, exist_ok=True)
+
+    tts = tts_engine or TTSEngine()
+    cfg = resolve_engine_config(width=1920, height=1080, fps=24)
+    project_title = str(script_data.get("title") or "UiPath Studio Masterclass")
+    raw_scenes = script_data.get("scenes", []) or [{"title": project_title, "narration": project_title}]
+
+    # 1. Synthesize voiceovers and measure exact durations
+    structured_scenes: List[Dict[str, Any]] = []
+    voice_tracks: List[VoiceTrack] = []
+    cursor = 0.0
+    for idx, sc in enumerate(raw_scenes):
+        sc_copy = dict(sc)
+        scene_id = sc_copy.get("scene_id") or f"scene_{idx + 1:02d}"
+        narration_text = str(sc_copy.get("narration") or sc_copy.get("title") or project_title).strip()
+        audio_file = out_dir / "audio" / f"{scene_id}.wav"
+        tts.synthesize_speech(narration_text, audio_file)
+
+        with wave.open(str(audio_file), "rb") as wf:
+            voice_dur = wf.getnframes() / float(wf.getframerate() or 24000)
+
+        slot_dur = round(max(voice_dur + 0.65, 4.5), 3)
+        start = round(cursor, 3)
+        end = round(cursor + slot_dur, 3)
+        cursor = end
+
+        sc_copy["scene_id"] = scene_id
+        sc_copy["scene_number"] = idx + 1
+        sc_copy["duration"] = slot_dur
+        sc_copy["start_timestamp"] = start
+        sc_copy["end_timestamp"] = end
+        sc_copy["voiceover_asset"] = str(audio_file)
+        sc_copy["expected_narration"] = narration_text
+        sc_copy["visual_description"] = sc_copy.get("chapter", sc_copy.get("title", ""))
+        sc_copy.setdefault("generation_history", [{"action": "cinematic_media_engine", "timestamp": datetime.utcnow().isoformat()}])
+        structured_scenes.append(sc_copy)
+
+        voice_tracks.append(VoiceTrack(shot_id=scene_id, path=audio_file, start=start + 0.15, duration=voice_dur, text=narration_text))
+
+    total_duration = round(cursor, 3)
+    specs, _ = script_to_scene_specs({"title": project_title, "scenes": structured_scenes})
+
+    # 2. Render cinematic 1080p visual master (zoompan + xfade)
+    video_only = render_visual_master(specs, run_dir, cfg)
+
+    # 3. Generate music + SFX + Phase 2.15.2 sidechain mix
+    music_path = make_original_ambient_music(run_dir / "audio" / "original_ambient_music_bed.wav", total_duration, cfg.sample_rate)
+    sfx = generate_scene_sfx(specs, run_dir, cfg.sample_rate, click_gain=cfg.click_gain, whoosh_gain=cfg.whoosh_gain)
+    mixed_audio = out_dir / "full_narration.wav"
+    mix_voice_music_sfx("autonomia", voice_tracks, music_path, sfx, mixed_audio, total_duration, cfg)
+
+    # 4. Generate subtitles & chapters
+    sub_gen = SubtitleGenerator()
+    srt_path = out_dir / "subtitles.srt"
+    ass_path = out_dir / "subtitles.ass"
+    chapters_path = out_dir / "chapters.txt"
+    sub_gen.generate_srt(structured_scenes, srt_path)
+    sub_gen.generate_ass(structured_scenes, ass_path)
+    chapters_lines = []
+    for sc in structured_scenes:
+        mins, secs = divmod(int(sc["start_timestamp"]), 60)
+        chapters_lines.append(f"{mins:02d}:{secs:02d} {sc.get('chapter') or sc.get('title') or sc['scene_id']}")
+    chapters_path.write_text("\n".join(chapters_lines), encoding="utf-8")
+
+    # 5. Mux 16:9 Master + 9:16 Vertical Reel
+    master_mp4 = out_dir / "master_16x9.mp4"
+    run_checked([
+        cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-i", str(video_only), "-i", str(mixed_audio),
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", str(cfg.sample_rate), "-ac", "2",
+        "-t", str(total_duration), "-movflags", "+faststart", str(master_mp4),
+    ], "Mux cinematic 16:9 master")
+
+    reel_mp4 = out_dir / "reel_9x16.mp4"
+    run_checked([
+        cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-i", str(master_mp4),
+        "-vf", "crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=1080:1920",
+        "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-c:a", "copy",
+        "-movflags", "+faststart", str(reel_mp4),
+    ], "Render 9:16 vertical reel")
+
+    # 6. Write Production Manifest
+    manifest = {
+        "project_id": project_id,
+        "title": project_title,
+        "engine": "autonomia_media_engine_1.0",
+        "target_platform": "youtube_and_instagram",
+        "created_at": datetime.utcnow().isoformat(),
+        "updated_at": datetime.utcnow().isoformat(),
+        "status": "draft",
+        "total_duration": total_duration,
+        "scenes": structured_scenes,
+        "assembled_master_path": str(master_mp4),
+        "assembled_reel_path": str(reel_mp4),
+        "repair_attempts": 0,
+        "quality_score": 0.0,
+        "defects": [],
+    }
+    (out_dir / "production_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    shutil.rmtree(run_dir, ignore_errors=True)
+
+    return {
+        "master_16x9": f"/media/{project_id}/master_16x9.mp4",
+        "reel_9x16": f"/media/{project_id}/reel_9x16.mp4",
+        "subtitles": f"/media/{project_id}/subtitles.srt",
+        "subtitles_ass": f"/media/{project_id}/subtitles.ass",
+        "chapters": f"/media/{project_id}/chapters.txt",
+        "narration_audio": f"/media/{project_id}/full_narration.wav",
+        "manifest": f"/media/{project_id}/production_manifest.json",
+    }
+
+
 __all__ = [
     "EngineConfig",
     "RenderRequest",

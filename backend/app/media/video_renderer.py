@@ -547,6 +547,19 @@ class VideoRenderer:
             raw = await provider.generate(project_title, role="scriptwriter")
             parsed = json.loads(raw)
             scenes = parsed.get("scenes", [])
+            script_data = {**script_data, "scenes": scenes}
+
+        import os
+        if os.getenv("USE_CINEMATIC_MEDIA_ENGINE", "true").lower() != "false":
+            try:
+                import asyncio
+                from backend.app.media.engine_adapter import render_cinematic_project
+                return await asyncio.to_thread(
+                    render_cinematic_project, project_id, script_data, out_dir, self.tts
+                )
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("Cinematic Media Engine fallback to slide renderer: %s", exc)
 
         # 1. Synthesize Audio and Setup Timestamps
         total_time = 0.0

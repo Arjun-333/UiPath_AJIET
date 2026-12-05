@@ -16,19 +16,48 @@ import wave
 import logging
 
 LOGGER = logging.getLogger(__name__)
+_KOKORO_SYNTH_CACHE = None
+
+
+def _get_kokoro_synthesizer():
+    global _KOKORO_SYNTH_CACHE
+    if _KOKORO_SYNTH_CACHE is not None:
+        return _KOKORO_SYNTH_CACHE
+    from autonomia_media_engine.audio.kokoro import KokoroSynthesizer
+    _KOKORO_SYNTH_CACHE = KokoroSynthesizer(offline=False)
+    return _KOKORO_SYNTH_CACHE
+
 
 class TTSEngine:
     def __init__(self, voice: str = "en-US-ChristopherNeural", sample_rate: int = 24000):
         self.voice = voice
         self.sample_rate = sample_rate
 
+    def _kokoro_voice(self) -> str:
+        if self.voice in ("af_bella", "am_michael"):
+            return self.voice
+        if any(tag in self.voice.lower() for tag in ("jenny", "aria", "bella", "female", "sonia")):
+            return "af_bella"
+        return "am_michael"
+
     def synthesize_speech(self, text: str, output_path: str | Path, duration_seconds: float = None) -> Path:
         """
-        Synchronous and thread-safe entry point that executes Edge Neural TTS
-        in an isolated loop, preventing 'event loop already running' collisions.
+        Synchronous and thread-safe entry point:
+        1. Local Kokoro TTS (when installed/cached)
+        2. Edge Neural TTS fallback
+        3. Offline harmonic synthesizer fallback
         """
         out_p = Path(output_path)
         out_p.parent.mkdir(parents=True, exist_ok=True)
+
+        # 1. Try local Kokoro TTS first
+        try:
+            synth = _get_kokoro_synthesizer()
+            synth.synthesize(text, self._kokoro_voice(), out_p)
+            LOGGER.info("Synthesized speech via Kokoro TTS (%s)", self._kokoro_voice())
+            return out_p
+        except Exception as exc:
+            LOGGER.warning("Kokoro TTS unavailable (%s); trying Edge Neural TTS.", exc)
 
         def _run_in_isolated_thread():
             new_loop = asyncio.new_event_loop()
