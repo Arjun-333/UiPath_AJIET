@@ -5,6 +5,11 @@ Configuration and Environment Settings for Project Autonomia.
 from pathlib import Path
 import os
 try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
+except ImportError:
+    pass
+try:
     from pydantic_settings import BaseSettings
 except ImportError:
     BaseSettings = object
@@ -25,10 +30,11 @@ DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite+aiosqlite:///{DATA_DIR / 'auto
 SYNC_DATABASE_URL = os.getenv("SYNC_DATABASE_URL", f"sqlite:///{DATA_DIR / 'autonomia.db'}")
 
 # LLM Configuration
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "heuristic")  # "heuristic", "gemini", "nemotron", "ollama"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
 OLLAMA_ENDPOINT = os.getenv("OLLAMA_ENDPOINT", "http://localhost:11434")
+_default_llm = "nemotron" if NVIDIA_API_KEY else ("gemini" if GEMINI_API_KEY else "heuristic")
+LLM_PROVIDER = os.getenv("LLM_PROVIDER") or _default_llm  # "heuristic", "gemini", "nemotron", "ollama"
 
 # Platform Settings
 YOUTUBE_CLIENT_SECRETS_FILE = os.getenv("YOUTUBE_CLIENT_SECRETS_FILE", str(BASE_DIR / "client_secrets.json"))
