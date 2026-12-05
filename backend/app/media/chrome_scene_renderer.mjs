@@ -67,20 +67,22 @@ function buildSceneHtml(job) {
     const accent = '#fa4616';
     const pts = (points.length ? points : [title]).slice(0, 4).map(escapeHtml);
     const statVal = escapeHtml(job.keyStat || (/\b(20\d{2}|\d+%|\d+x)\b/i.exec(title + ' ' + pts.join(' '))?.[0] || `0${sceneIndex + 1}`));
+    const beat = Number(activeStep ?? 2); // 0 = hook/headline, 1 = mid-narration reveal, 2 = full progression
 
     let visualBlock = '';
     if (fmt === 'hero_stat') {
+      const shownPts = pts.slice(0, beat === 0 ? 1 : beat === 1 ? 2 : 3);
       visualBlock = `
         <div style="display:flex;flex-direction:column;gap:24px;">
-          <div style="display:inline-flex;align-items:baseline;gap:20px;padding:24px 32px;border-radius:20px;background:${cardBg};border:2px solid ${accent};width:fit-content;">
+          <div style="display:inline-flex;align-items:baseline;gap:20px;padding:24px 32px;border-radius:20px;background:${cardBg};border:2px solid ${accent};width:fit-content;box-shadow:0 12px 32px rgba(250,70,22,${beat === 0 ? '0.40' : beat === 1 ? '0.24' : '0.16'});transform:scale(${beat === 0 ? '1.02' : '1'});">
             <span style="font-size:${isVertical ? 84 : 96}px;font-weight:900;color:${accent};line-height:1;">${statVal}</span>
             <span style="font-size:24px;font-weight:700;color:${textMuted};text-transform:uppercase;letter-spacing:1.5px;">Key Insight</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:14px;">
-            ${pts.slice(0, 3).map((pt, i) => `
-              <div style="display:flex;align-items:center;gap:16px;padding:18px 22px;border-radius:14px;background:${cardBg};border:1px solid ${cardBorder};">
+          <div style="display:flex;flex-direction:column;gap:14px;opacity:${beat === 0 && pts.length === 1 ? '0.45' : '1'};">
+            ${shownPts.map((pt, i) => `
+              <div style="display:flex;align-items:center;gap:16px;padding:18px 22px;border-radius:14px;background:${cardBg};border:1.5px solid ${i === shownPts.length - 1 && beat >= 1 ? accent : cardBorder};">
                 <span style="width:34px;height:34px;border-radius:10px;background:${accent};color:#fff;font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i + 1}</span>
-                <span style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</span>
+                <span style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.35;">${pt}</span>
               </div>
             `).join('')}
           </div>
@@ -90,14 +92,14 @@ function buildSceneHtml(job) {
       const rightPts = pts.slice(1).length ? pts.slice(1) : [pts[0] || 'AI + Human Elevation'];
       visualBlock = `
         <div style="display:grid;grid-template-columns:${isVertical ? '1fr' : '1fr 1fr'};gap:20px;">
-          <div style="padding:26px;border-radius:18px;background:rgba(127,29,29,0.22);border:1.5px solid rgba(244,63,94,0.45);">
+          <div style="padding:26px;border-radius:18px;background:rgba(127,29,29,0.22);border:1.5px solid rgba(244,63,94,${beat === 0 ? '0.85' : '0.35'});opacity:${beat === 0 ? '1' : '0.82'};">
             <div style="font-size:15px;font-weight:800;letter-spacing:1.4px;color:#fb7185;text-transform:uppercase;margin-bottom:12px;">The Myth / Old Way</div>
             <div style="font-size:${isVertical ? 26 : 24}px;font-weight:700;color:#ffe4e6;line-height:1.35;">${leftPt}</div>
           </div>
-          <div style="padding:26px;border-radius:18px;background:rgba(6,78,59,0.26);border:1.5px solid rgba(16,185,129,0.5);">
+          <div style="padding:26px;border-radius:18px;background:rgba(6,78,59,0.26);border:1.5px solid rgba(16,185,129,${beat >= 1 ? '0.8' : '0.25'});opacity:${beat >= 1 ? '1' : '0.25'};">
             <div style="font-size:15px;font-weight:800;letter-spacing:1.4px;color:#34d399;text-transform:uppercase;margin-bottom:12px;">The 2027 Reality</div>
             <div style="display:flex;flex-direction:column;gap:10px;">
-              ${rightPts.slice(0, 2).map(p => `<div style="font-size:${isVertical ? 24 : 22}px;font-weight:700;color:#ecfdf5;line-height:1.3;">&#10003; ${p}</div>`).join('')}
+              ${rightPts.slice(0, beat === 1 ? 1 : 2).map(p => `<div style="font-size:${isVertical ? 24 : 22}px;font-weight:700;color:#ecfdf5;line-height:1.35;">&#10003; ${p}</div>`).join('')}
             </div>
           </div>
         </div>`;
@@ -106,20 +108,21 @@ function buildSceneHtml(job) {
       visualBlock = `
         <div style="display:flex;flex-direction:${isVertical ? 'column' : 'row'};align-items:stretch;gap:16px;">
           ${flowNodes.map((pt, i) => `
-            <div style="flex:1;padding:24px;border-radius:18px;background:${cardBg};border:1.5px solid ${i === flowNodes.length - 1 ? accent : cardBorder};display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+            <div style="flex:1;padding:24px;border-radius:18px;background:${cardBg};border:2px solid ${i === Math.min(beat, flowNodes.length - 1) ? accent : cardBorder};opacity:${i <= beat ? '1' : '0.3'};display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
               <div style="font-size:14px;font-weight:800;letter-spacing:1.5px;color:${accent};text-transform:uppercase;">Stage 0${i + 1}</div>
-              <div style="font-size:${isVertical ? 25 : 22}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</div>
+              <div style="font-size:${isVertical ? 25 : 22}px;font-weight:700;color:${textPrimary};line-height:1.35;">${pt}</div>
             </div>
-            ${i < flowNodes.length - 1 ? `<div style="display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:${accent};">${isVertical ? '&darr;' : '&rarr;'}</div>` : ''}
+            ${i < flowNodes.length - 1 ? `<div style="display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:${i < beat ? accent : textMuted};">${isVertical ? '&darr;' : '&rarr;'}</div>` : ''}
           `).join('')}
         </div>`;
     } else if (fmt === 'timeline_roadmap') {
+      const shown = pts.slice(0, Math.min(pts.length, beat + 1));
       visualBlock = `
         <div style="display:flex;flex-direction:column;gap:18px;border-left:4px solid ${accent};padding-left:28px;margin-left:12px;">
-          ${pts.slice(0, 3).map((pt, i) => `
-            <div style="position:relative;padding:20px 24px;border-radius:16px;background:${cardBg};border:1px solid ${cardBorder};box-shadow:0 8px 24px rgba(15,23,42,0.06);">
+          ${shown.map((pt, i) => `
+            <div style="position:relative;padding:20px 24px;border-radius:16px;background:${cardBg};border:1.5px solid ${i === shown.length - 1 ? accent : cardBorder};box-shadow:0 8px 24px rgba(15,23,42,0.06);">
               <div style="font-size:13px;font-weight:800;letter-spacing:1.4px;color:${accent};text-transform:uppercase;margin-bottom:6px;">Milestone ${i + 1}</div>
-              <div style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</div>
+              <div style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.35;">${pt}</div>
             </div>
           `).join('')}
         </div>`;
@@ -127,17 +130,17 @@ function buildSceneHtml(job) {
       visualBlock = `
         <div style="padding:36px 40px;border-radius:24px;background:${cardBg};border:2px solid ${accent};box-shadow:0 20px 48px rgba(15,23,42,0.10);">
           <div style="font-size:15px;font-weight:800;letter-spacing:1.6px;color:${accent};text-transform:uppercase;margin-bottom:14px;">Key Takeaway</div>
-          <div style="font-size:${isVertical ? 42 : 44}px;font-weight:900;color:${textPrimary};line-height:1.18;letter-spacing:-0.8px;">&ldquo;${safeHook}&rdquo;</div>
-          ${pts[0] ? `<div style="margin-top:18px;font-size:22px;font-weight:600;color:${textMuted};">${pts[0]}</div>` : ''}
+          <div style="font-size:${isVertical ? 42 : 44}px;font-weight:900;color:${textPrimary};line-height:1.22;letter-spacing:-0.6px;">&ldquo;${safeHook}&rdquo;</div>
+          ${beat >= 1 && pts[0] ? `<div style="margin-top:18px;font-size:22px;font-weight:600;color:${textMuted};">${pts[0]}</div>` : ''}
         </div>`;
     } else {
-      // split_comparison
+      const shown = pts.slice(0, Math.min(3, beat + 1));
       visualBlock = `
         <div style="display:flex;flex-direction:column;gap:14px;">
-          ${pts.slice(0, 3).map((pt, i) => `
+          ${shown.map((pt, i) => `
             <div style="display:flex;align-items:center;gap:18px;padding:20px 24px;border-radius:16px;background:${cardBg};border:1px solid ${cardBorder};border-left:5px solid ${accent};">
               <span style="font-size:20px;font-weight:900;color:${accent};">0${i + 1}</span>
-              <span style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</span>
+              <span style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.35;">${pt}</span>
             </div>
           `).join('')}
         </div>`;

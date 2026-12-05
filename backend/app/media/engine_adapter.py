@@ -91,16 +91,50 @@ def kokoro_runtime_available() -> bool:
         return False
 
 
+def select_visual_format_from_narration(
+    scene: Dict[str, Any],
+    idx: int,
+    last_format: str,
+) -> str:
+    """
+    Narration-driven visual asset/format selector (Recommendation #1).
+    Selects the visual format based on what the narration is actually saying,
+    while preventing consecutive scenes from sharing the same composition.
+    """
+    format_cycle = ("hero_stat", "myth_vs_reality", "pipeline_flow", "timeline_roadmap", "kinetic_quote", "split_comparison")
+    explicit = str(scene.get("visual_format") or "").strip()
+    if explicit and explicit in format_cycle + ("ui_showcase",) and explicit != last_format:
+        return explicit
+
+    text = f"{scene.get('title', '')} {scene.get('narration', '')}".lower()
+    if any(k in text for k in ("myth", "fear", "replace", "manual", "old way", "versus", "vs ")):
+        candidate = "myth_vs_reality"
+    elif any(k in text for k in ("pipeline", "queue", "workflow", "stage", "connect", "automate", "trigger")):
+        candidate = "pipeline_flow"
+    elif any(k in text for k in ("2027", "future", "roadmap", "milestone", "next ", "horizon")):
+        candidate = "timeline_roadmap"
+    elif any(k in text for k in ("%", "million", "billion", "growth", "faster", "boost", "stat")):
+        candidate = "hero_stat"
+    elif any(k in text for k in ("studio", "dashboard", "interface", "virtual hq", "screen")):
+        candidate = "ui_showcase"
+    else:
+        candidate = "kinetic_quote" if idx % 2 == 1 else "split_comparison"
+
+    if candidate == last_format:
+        candidate = format_cycle[(format_cycle.index(candidate) + 1) % len(format_cycle)] if candidate in format_cycle else format_cycle[idx % len(format_cycle)]
+    return candidate
+
+
 def _render_custom_scene_images(
     project_title: str,
     scenes: List[Dict[str, Any]],
     out_dir: Path,
     width: int = 1920,
     height: int = 1080,
-) -> Dict[str, Path]:
+) -> Dict[str, Tuple[Path, ...]]:
     """
-    Render prompt-tailored visual slides per scene using `chrome_scene_renderer.mjs`
-    with enforced visual_format variety and native 16:9 or 9:16 recomposition.
+    Render 3 narration-timed motion-graphics keyframes per scene (Beat 0, Beat 1, Beat 2)
+    using `chrome_scene_renderer.mjs` so animations progress in sync with narration.
     """
     import json
     import re
@@ -113,15 +147,13 @@ def _render_custom_scene_images(
     slides_dir = out_dir / f"custom_slides_{width}x{height}"
     slides_dir.mkdir(parents=True, exist_ok=True)
     jobs: List[Dict[str, Any]] = []
-    mapping: Dict[str, Path] = {}
+    mapping: Dict[str, List[Path]] = {}
     total = len(scenes)
-    format_cycle = ("hero_stat", "myth_vs_reality", "pipeline_flow", "timeline_roadmap", "kinetic_quote", "split_comparison")
     last_format = ""
 
     mascot_path = BASE_DIR / "frontend" / "public" / "assets" / "branding" / "auri_mascot_clean.jpg"
     for idx, sc in enumerate(scenes):
         shot_id = sc.get("scene_id") or f"scene_{idx + 1:02d}"
-        out_png = slides_dir / f"{shot_id}.png"
         steps = sc.get("steps") or []
         if not steps and sc.get("narration"):
             sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", str(sc["narration"])) if len(s.strip()) > 12]
@@ -132,32 +164,33 @@ def _render_custom_scene_images(
         narration_str = str(sc.get("narration") or sc.get("title") or project_title).strip()
         first_sentence = re.split(r"(?<=[.!?])\s+", narration_str)[0][:130]
 
-        fmt = str(sc.get("visual_format") or "").strip()
-        if not fmt or fmt == last_format or fmt not in format_cycle + ("ui_showcase",):
-            fmt = format_cycle[idx % len(format_cycle)]
-            if fmt == last_format:
-                fmt = format_cycle[(idx + 1) % len(format_cycle)]
+        fmt = select_visual_format_from_narration(sc, idx, last_format)
         last_format = fmt
+        sc["visual_format"] = fmt
 
-        jobs.append({
-            "width": width,
-            "height": height,
-            "sceneIndex": idx,
-            "totalScenes": total,
-            "activeStep": 2,
-            "isShort": total <= 4 or any(k in project_title.lower() for k in ("short", "reel", "2027", "job", "career")),
-            "visualFormat": fmt,
-            "keyStat": str(sc.get("key_stat") or ""),
-            "topic": project_title,
-            "chapter": sc.get("chapter") or f"Scene {idx + 1}",
-            "title": sc.get("title") or project_title,
-            "visualType": sc.get("visual_type") or "studio_ide_walkthrough",
-            "points": [str(p)[:90] for p in steps[:4]],
-            "narrationHook": first_sentence,
-            "mascotPath": str(mascot_path) if mascot_path.is_file() else "",
-            "outputPath": str(out_png),
-        })
-        mapping[shot_id] = out_png
+        beat_paths: List[Path] = []
+        for beat_idx in (0, 1, 2):
+            out_png = slides_dir / f"{shot_id}_b{beat_idx}.png"
+            beat_paths.append(out_png)
+            jobs.append({
+                "width": width,
+                "height": height,
+                "sceneIndex": idx,
+                "totalScenes": total,
+                "activeStep": beat_idx,
+                "isShort": total <= 12 or any(k in project_title.lower() for k in ("short", "reel", "2027", "job", "career")),
+                "visualFormat": fmt,
+                "keyStat": str(sc.get("key_stat") or ""),
+                "topic": project_title,
+                "chapter": sc.get("chapter") or f"Scene {idx + 1}",
+                "title": sc.get("title") or project_title,
+                "visualType": sc.get("visual_type") or "studio_ide_walkthrough",
+                "points": [str(p)[:90] for p in steps[:4]],
+                "narrationHook": first_sentence,
+                "mascotPath": str(mascot_path) if mascot_path.is_file() else "",
+                "outputPath": str(out_png),
+            })
+        mapping[shot_id] = beat_paths
 
     jobs_file = slides_dir / "jobs.json"
     jobs_file.write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
@@ -167,13 +200,18 @@ def _render_custom_scene_images(
             ["node", str(chrome_script), str(jobs_file)],
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=180,
             env=env,
         )
         if proc.returncode != 0:
             LOGGER.warning("chrome_scene_renderer failed: %s", (proc.stderr or proc.stdout)[-400:])
             return {}
-        return {k: v for k, v in mapping.items() if v.is_file() and v.stat().st_size > 0}
+        out_map: Dict[str, Tuple[Path, ...]] = {}
+        for k, paths in mapping.items():
+            valid = tuple(p for p in paths if p.is_file() and p.stat().st_size > 0)
+            if valid:
+                out_map[k] = valid
+        return out_map
     except Exception as exc:
         LOGGER.warning("Custom scene slide rendering failed (%s); falling back to bundled stills.", exc)
         return {}
@@ -182,7 +220,7 @@ def _render_custom_scene_images(
 def script_to_scene_specs(
     script_data: Dict[str, Any],
     default_scene_seconds: float = 8.0,
-    custom_images: Optional[Dict[str, Path]] = None,
+    custom_images: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[SceneSpec], Dict[str, str]]:
     """Convert an AUTONOMIA `script_data` dict into ordered `SceneSpec`s + narration map."""
     raw_scenes = script_data.get("scenes", [])
@@ -208,14 +246,16 @@ def script_to_scene_specs(
         line1 = " ".join(words[:mid]) if words else f"Scene {idx + 1}"
         line2 = " ".join(words[mid:]) if len(words) > 1 else "AUTONOMIA"
 
-        if custom_images and shot_id in custom_images and custom_images[shot_id].is_file():
-            img = custom_images[shot_id]
+        if custom_images and shot_id in custom_images and custom_images[shot_id]:
+            val = custom_images[shot_id]
+            imgs = tuple(val) if isinstance(val, (tuple, list)) else (val,)
+            img_tuple = tuple(Path(p) for p in imgs)
         else:
             is_ui_shot = idx == len(raw_scenes) - 2 and _PRODUCT_UI_PATH.is_file()
             if is_ui_shot:
-                img = _PRODUCT_UI_PATH
+                img_tuple = (_PRODUCT_UI_PATH,)
             elif _DEFAULT_STILLS:
-                img = _DEFAULT_STILLS[idx % len(_DEFAULT_STILLS)]
+                img_tuple = (_DEFAULT_STILLS[idx % len(_DEFAULT_STILLS)],)
             else:
                 raise FileNotFoundError("No bundled cinematic stills found in autonomia_media_engine")
 
@@ -230,11 +270,11 @@ def script_to_scene_specs(
             shot_id=shot_id,
             start=start,
             end=end,
-            images=(img,),
+            images=img_tuple,
             title=(line1[:36], line2[:36]),
             support=str(sc.get("visual_description") or sc.get("chapter") or "UiPath Community AJIET")[:70],
             label=f"STEP {idx + 1:02d}",
-            motions=(motion,),
+            motions=tuple(motion for _ in img_tuple),
             transition_out=trans,
         )
         specs.append(spec)

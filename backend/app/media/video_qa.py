@@ -498,6 +498,169 @@ class VideoQAService:
 
         return defects, max(0.0, score)
 
+    def inspect_creative_quality(
+        self,
+        manifest: Dict[str, Any],
+        project_dir: Optional[Path] = None,
+    ) -> Tuple[float, Dict[str, float], List[Dict[str, Any]]]:
+        """
+        Separate Creative QA Score (0-100) evaluating storytelling quality beyond FFprobe:
+        - Visual variety across consecutive scenes (25%)
+        - Narration-driven multi-beat motion graphics (25%)
+        - Pacing & format duration/scene-count contract (20%)
+        - On-screen text conciseness & readability (15%)
+        - Narration-driven sync & presenter presence (15%)
+        """
+        advisories: List[Dict[str, Any]] = []
+        scenes = manifest.get("scenes", []) or []
+        if not scenes:
+            return 0.0, {
+                "visual_variety": 0.0,
+                "motion_beats": 0.0,
+                "pacing_contract": 0.0,
+                "text_readability": 0.0,
+                "narration_sync": 0.0,
+            }, [{
+                "defect_id": f"CREATIVE-EMPTY-{uuid.uuid4().hex[:6]}",
+                "scene_id": None,
+                "severity": DefectSeverity.HIGH,
+                "category": DefectCategory.STORY,
+                "explanation": "Manifest contains no scenes for creative evaluation.",
+                "recommended_correction": "Generate storyboard scenes before rendering.",
+            }]
+
+        # 1. Visual variety across consecutive scenes
+        formats = [
+            s.get("visual_format") or s.get("creative_format") or s.get("layout")
+            for s in scenes
+        ]
+        known_formats = [f for f in formats if f]
+        if known_formats:
+            consecutive_repeats = sum(
+                1 for i in range(1, len(formats))
+                if formats[i] and formats[i] == formats[i - 1]
+            )
+            unique_ratio = len(set(known_formats)) / max(1, min(len(scenes), 4))
+            visual_variety = max(0.0, min(100.0, 70.0 + 30.0 * min(1.0, unique_ratio) - consecutive_repeats * 12.0))
+            if consecutive_repeats > 0:
+                advisories.append({
+                    "defect_id": f"CREATIVE-VAR-{uuid.uuid4().hex[:6]}",
+                    "scene_id": None,
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.VISUAL,
+                    "explanation": f"Detected {consecutive_repeats} consecutive scene(s) repeating the same visual format.",
+                    "recommended_correction": "Vary visual_format across consecutive scenes using narration cues.",
+                })
+        else:
+            visual_variety = 75.0
+
+        # 2. Narration-driven multi-beat motion graphics
+        beat_counts: List[int] = []
+        scene_frames_dir = (project_dir / "scene_frames") if project_dir else None
+        for idx, s in enumerate(scenes):
+            sid = s.get("scene_id") or f"scene_{idx + 1}"
+            if isinstance(s.get("beat_images"), (list, tuple)):
+                beat_counts.append(len(s["beat_images"]))
+            elif isinstance(s.get("motion_beats"), int):
+                beat_counts.append(s["motion_beats"])
+            elif scene_frames_dir and scene_frames_dir.exists():
+                beats_on_disk = list(scene_frames_dir.glob(f"{sid}_b*.png"))
+                if beats_on_disk:
+                    beat_counts.append(len(beats_on_disk))
+                elif (scene_frames_dir / f"{sid}.png").exists():
+                    beat_counts.append(1)
+
+        if beat_counts:
+            avg_beats = sum(beat_counts) / len(beat_counts)
+            if avg_beats >= 3.0:
+                motion_beats = 100.0
+            elif avg_beats >= 2.0:
+                motion_beats = 85.0
+            else:
+                motion_beats = 55.0
+                advisories.append({
+                    "defect_id": f"CREATIVE-BEAT-{uuid.uuid4().hex[:6]}",
+                    "scene_id": None,
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.VISUAL,
+                    "explanation": f"Average motion beats per scene is {avg_beats:.1f}; single-image scenes feel like a slideshow.",
+                    "recommended_correction": "Render 3 progressive motion beats (_b0, _b1, _b2) per scene synced to narration.",
+                })
+        else:
+            motion_beats = 70.0
+
+        # 3. Pacing & format scene/duration contract
+        fmt_str = str(manifest.get("format") or manifest.get("platform") or "").lower()
+        is_short = (
+            "short" in fmt_str
+            or "reel" in fmt_str
+            or manifest.get("aspect_ratio") == "9:16"
+        )
+        total_dur = float(manifest.get("total_duration") or sum(float(s.get("duration") or 0.0) for s in scenes))
+        pacing_contract = 100.0
+        if is_short:
+            if len(scenes) < 10:
+                pacing_contract -= 25.0
+                advisories.append({
+                    "defect_id": f"CREATIVE-PACE-{uuid.uuid4().hex[:6]}",
+                    "scene_id": None,
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.STORY,
+                    "explanation": f"Short has {len(scenes)} scenes (recommended >= 10 for dynamic pacing).",
+                    "recommended_correction": "Split narration into at least 10 concise visual beats.",
+                })
+            if total_dur > 62.0:
+                pacing_contract -= 20.0
+                advisories.append({
+                    "defect_id": f"CREATIVE-DUR-{uuid.uuid4().hex[:6]}",
+                    "scene_id": None,
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.STORY,
+                    "explanation": f"Short duration {total_dur:.1f}s exceeds 60s target.",
+                    "recommended_correction": "Tighten script or increase narration pacing to <= 60s.",
+                })
+        else:
+            if total_dur > 0 and len(scenes) < 25:
+                pacing_contract -= 15.0
+
+        # 4. On-screen text conciseness & readability
+        wordy_scenes = 0
+        for s in scenes:
+            on_screen = str(s.get("on_screen_text") or s.get("headline") or "").strip()
+            if len(on_screen.split()) > 16:
+                wordy_scenes += 1
+        text_readability = max(40.0, 100.0 - wordy_scenes * 15.0)
+        if wordy_scenes > 0:
+            advisories.append({
+                "defect_id": f"CREATIVE-TEXT-{uuid.uuid4().hex[:6]}",
+                "scene_id": None,
+                "severity": DefectSeverity.LOW,
+                "category": DefectCategory.SUBTITLE,
+                "explanation": f"{wordy_scenes} scene(s) have >16 words of on-screen text.",
+                "recommended_correction": "Keep on-screen headlines punchy (<=12 words) so viewers can read without pausing.",
+            })
+
+        # 5. Narration-driven sync & presenter presence
+        narrated = sum(1 for s in scenes if str(s.get("narration") or s.get("voiceover_text") or "").strip())
+        narration_ratio = narrated / max(1, len(scenes))
+        narration_sync = round(narration_ratio * 100.0, 1)
+
+        creative_score = (
+            visual_variety * 0.25
+            + motion_beats * 0.25
+            + max(0.0, pacing_contract) * 0.20
+            + text_readability * 0.15
+            + narration_sync * 0.15
+        )
+        breakdown = {
+            "visual_variety": round(visual_variety, 1),
+            "motion_beats": round(motion_beats, 1),
+            "pacing_contract": round(max(0.0, pacing_contract), 1),
+            "text_readability": round(text_readability, 1),
+            "narration_sync": round(narration_sync, 1),
+        }
+        return round(creative_score, 1), breakdown, advisories
+
     # ---------------------------------------------------------
     # COMPREHENSIVE MULTI-AGENT INSPECTION SUITE
     # ---------------------------------------------------------
@@ -562,6 +725,11 @@ class VideoQAService:
             })
             branding_score -= 25.0
 
+        # 7. Separate Creative QA Evaluation (storytelling, motion beats, visual variety)
+        creative_score, creative_breakdown, creative_advisories = self.inspect_creative_quality(
+            manifest, project_dir
+        )
+
         # Compute Weighted Score Formula
         # Visual (25%), Audio (20%), Story (20%), Subtitle (15%), Technical (10%), Branding (10%)
         weighted_score = (
@@ -591,6 +759,9 @@ class VideoQAService:
             "status": new_status,
             "quality_score": round(weighted_score, 1),
             "overall_score": round(weighted_score, 1),
+            "creative_score": creative_score,
+            "creative_breakdown": creative_breakdown,
+            "creative_advisories": creative_advisories,
             "score_breakdown": {
                 "visual_quality": round(vis_score, 1),
                 "audio_quality": round(aud_score, 1),
@@ -608,6 +779,8 @@ class VideoQAService:
         # Update manifest on disk
         manifest["status"] = new_status
         manifest["quality_score"] = round(weighted_score, 1)
+        manifest["creative_score"] = creative_score
+        manifest["creative_breakdown"] = creative_breakdown
         manifest["score_breakdown"] = report["score_breakdown"]
         manifest["defects"] = all_defects
         manifest["last_inspection"] = report

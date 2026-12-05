@@ -12,7 +12,9 @@ from backend.app.media.engine_adapter import (
     make_original_ambient_music,
     resolve_engine_config,
     script_to_scene_specs,
+    select_visual_format_from_narration,
 )
+from backend.app.media.video_qa import VideoQAService
 
 
 def test_autonomia_media_engine_installed():
@@ -67,3 +69,62 @@ def test_ensure_min_scenes_short_and_full_video():
 
     full_scenes = _ensure_min_scenes(base, 25, "Full Tutorial Test")
     assert len(full_scenes) >= 25
+
+
+def test_select_visual_format_from_narration_no_consecutive_repeats():
+    scenes = [
+        {"title": "2027 Stat", "narration": "By 2027, 85% of teams adopt RPA."},
+        {"title": "Growth", "narration": "Over 70% productivity gain in 2027."},
+        {"title": "Pipeline", "narration": "First the bot extracts data, then routes to AI."},
+        {"title": "Myth", "narration": "Many fear robots replace jobs, but reality is different."},
+        {"title": "Roadmap", "narration": "Step by step roadmap from 2025 to 2027."},
+    ]
+    chosen = []
+    last = None
+    for idx, sc in enumerate(scenes):
+        fmt = select_visual_format_from_narration(sc, idx, last)
+        chosen.append(fmt)
+        last = fmt
+    for i in range(1, len(chosen)):
+        assert chosen[i] != chosen[i - 1]
+
+
+def test_creative_qa_scoring():
+    qa = VideoQAService()
+    good_manifest = {
+        "format": "youtube_short",
+        "total_duration": 48.0,
+        "scenes": [
+            {
+                "scene_id": f"scene_{i+1}",
+                "visual_format": ["hero_stat", "pipeline_flow", "myth_vs_reality", "timeline_roadmap", "split_comparison"][i % 5],
+                "motion_beats": 3,
+                "on_screen_text": "Short punchy headline",
+                "narration": "Concise narration driving this visual beat.",
+            }
+            for i in range(10)
+        ],
+    }
+    score, breakdown, advisories = qa.inspect_creative_quality(good_manifest)
+    assert score >= 95.0
+    assert breakdown["visual_variety"] >= 90.0
+    assert breakdown["motion_beats"] == 100.0
+    assert advisories == []
+
+    poor_manifest = {
+        "format": "youtube_short",
+        "total_duration": 75.0,
+        "scenes": [
+            {
+                "scene_id": f"scene_{i+1}",
+                "visual_format": "hero_stat",
+                "motion_beats": 1,
+                "on_screen_text": " ".join(["word"] * 22),
+                "narration": "Same layout repeated.",
+            }
+            for i in range(4)
+        ],
+    }
+    poor_score, _, poor_advisories = qa.inspect_creative_quality(poor_manifest)
+    assert poor_score < 70.0
+    assert len(poor_advisories) >= 3
