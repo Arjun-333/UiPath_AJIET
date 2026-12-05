@@ -216,6 +216,28 @@ class HeuristicLLMProvider(BaseLLMProvider):
 
         if "script" in role.lower() or "script" in prompt_lower:
             topic = self._extract_topic(prompt)
+            is_short = any(k in prompt_lower for k in ("yt short", "youtube short", "reel", "60s", "60 sec", "short on"))
+            if is_short:
+                clean_topic = re.sub(r"^(yt\s+short|youtube\s+short|short)\s+(on|about)\s+", "", topic, flags=re.IGNORECASE).strip() or topic
+                return json.dumps({
+                    "title": f"{clean_topic[:48]} (2027 Short)",
+                    "thumbnail_title": "2027: RPA = BETTER JOBS",
+                    "target_audience": "Developers, Students & Future Workforce",
+                    "estimated_duration_seconds": 52,
+                    "is_short": True,
+                    "scenes": [
+                        {"scene_number": 1, "chapter": "The Hook", "title": "2027 Will Not Kill Your Job", "visual_format": "hero_stat", "key_stat": "2027", "pacing": "fast", "steps": ["Automation removes drudgery", "Humans keep creativity", "New AI+RPA roles surge"], "narration": f"Stop fearing 2027. {clean_topic} is actually upgrading human careers, not erasing them."},
+                        {"scene_number": 2, "chapter": "The Myth", "title": "Myth vs Reality in 2027", "visual_format": "myth_vs_reality", "pacing": "fast", "steps": ["Myth: Bots replace everyone", "Reality: Bots take copy-paste work", "Humans lead strategy and decisions"], "narration": "The myth says robots replace workers. The reality is bots eliminate boring copy-paste tasks."},
+                        {"scene_number": 3, "chapter": "Productivity", "title": "3x Output Without Burnout", "visual_format": "hero_stat", "key_stat": "3x", "pacing": "fast", "steps": ["Zero late-night spreadsheets", "Instant data validation", "More time for deep work"], "narration": "Teams using RPA hit three times the output while cutting overtime and burnout."},
+                        {"scene_number": 4, "chapter": "Workflow Shift", "title": "How Bots & Humans Team Up", "visual_format": "pipeline_flow", "pacing": "fast", "steps": ["Bot extracts raw data", "AI checks edge cases", "Human makes the final call"], "narration": "First the bot gathers data, then AI flags anomalies, and you make the judgment call."},
+                        {"scene_number": 5, "chapter": "New Careers", "title": "High-Value Roles Rising", "visual_format": "split_comparison", "pacing": "moderate", "steps": ["Old: Manual data entry", "New: Automation Architect", "Higher pay and creative scope"], "narration": "Routine data entry is fading, while Automation Architects and AI Operators are booming."},
+                        {"scene_number": 6, "chapter": "2025-2027", "title": "The 2027 Career Roadmap", "visual_format": "timeline_roadmap", "pacing": "moderate", "steps": ["2025: Automate daily tasks", "2026: Orchestrate AI agents", "2027: Lead digital teams"], "narration": "From 2025 to 2027, workers who learn automation move straight into leadership."},
+                        {"scene_number": 7, "chapter": "Accuracy", "title": "99.8% Fewer Costly Errors", "visual_format": "hero_stat", "key_stat": "99.8%", "pacing": "fast", "steps": ["No more fat-finger mistakes", "Full audit trail built in", "Stress-free compliance"], "narration": "Robots handle repetitive compliance at ninety-nine point eight percent accuracy so you don't stress."},
+                        {"scene_number": 8, "chapter": "Human Edge", "title": "Empathy Cannot Be Automated", "visual_format": "kinetic_quote", "pacing": "moderate", "steps": ["Bots process numbers fast", "Humans build client trust", "Creativity wins every time"], "narration": "Software handles speed, but empathy, storytelling, and client trust belong strictly to humans."},
+                        {"scene_number": 9, "chapter": "Action Step", "title": "Start With UiPath Studio", "visual_format": "pipeline_flow", "pacing": "fast", "steps": ["Build your first bot", "Automate one weekly chore", "Share with UiPath AJIET"], "narration": "Open UiPath Studio this week, automate one boring chore, and level up your resume."},
+                        {"scene_number": 10, "chapter": "Takeaway", "title": "Own the 2027 Future", "visual_format": "kinetic_quote", "pacing": "moderate", "steps": ["Learn RPA today", "Work smarter in 2027", "Follow UiPath Community AJIET"], "narration": "Don't compete with automation—direct it. Follow UiPath Community AJIET for more!"},
+                    ],
+                })
             return json.dumps({
                 "title": f"Mastering {topic}: Complete 5-Minute Hands-On Masterclass",
                 "target_audience": "Student Developers, Engineers & UiPath Community AJIET",

@@ -10,6 +10,7 @@ from backend.app.media.audio_bed import generate_ambient_bed, pcm_rms_dbfs
 from backend.app.media.creative_director import CreativeDirector
 from backend.app.media.engine_adapter import (
     _ensure_min_scenes,
+    _render_custom_scene_images,
     make_original_ambient_music,
     resolve_engine_config,
     script_to_scene_specs,
@@ -163,3 +164,10 @@ def test_creative_director_pre_render_planning(tmp_path: Path):
         assert sc["environment_theme"] in ("dark", "light", "neutral")
         assert len(sc["beat_plan"]) == 3
         assert sc["tts_speed"] >= 1.10
+
+    # End-to-end 3-beat Chrome rendering on directed scenes (catches NameErrors like _CREATIVE_FORMATS)
+    rendered = _render_custom_scene_images(plan.project_title, enriched[:2], tmp_path, width=1280, height=720)
+    assert len(rendered) == 2
+    for paths in rendered.values():
+        assert len(paths) == 3
+        assert all(p.is_file() and p.stat().st_size > 1000 for p in paths)

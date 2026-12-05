@@ -91,6 +91,11 @@ def kokoro_runtime_available() -> bool:
         return False
 
 
+from backend.app.media.creative_director import VISUAL_FORMATS
+
+_CREATIVE_FORMATS = set(VISUAL_FORMATS)
+
+
 def select_visual_format_from_narration(
     scene: Dict[str, Any],
     idx: int,
