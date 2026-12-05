@@ -11,6 +11,13 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function loadImageDataUrl(imgPath) {
+  if (!imgPath || !fs.existsSync(imgPath)) return '';
+  const ext = path.extname(imgPath).toLowerCase().replace('.', '') || 'png';
+  const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
+  return `data:${mime};base64,${fs.readFileSync(imgPath).toString('base64')}`;
+}
+
 function buildSceneHtml(job) {
   const {
     width = 1920,
@@ -22,8 +29,13 @@ function buildSceneHtml(job) {
     chapter = 'Chapter 1',
     title = 'Automation Walkthrough',
     visualType = 'studio_ide_walkthrough',
-    points = []
+    points = [],
+    narrationHook = '',
+    mascotPath = ''
   } = job;
+
+  const mascotDataUrl = loadImageDataUrl(mascotPath);
+  const safeHook = escapeHtml(narrationHook || title);
 
   const p0 = escapeHtml(points[0] || `Initialize ${topic} scope`);
   const p1 = escapeHtml(points[1] || 'Configure modern unified selectors');
@@ -490,6 +502,53 @@ function buildSceneHtml(job) {
     height: 100%;
     background: linear-gradient(90deg, #ea580c, #fbbf24);
   }
+  .auri-presenter {
+    position: fixed;
+    right: 48px;
+    bottom: 62px;
+    z-index: 20;
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    max-width: 780px;
+  }
+  .auri-speech {
+    background: rgba(10, 14, 22, 0.94);
+    border: 2px solid #fa4616;
+    border-radius: 18px 18px 4px 18px;
+    padding: 14px 20px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  }
+  .auri-tag {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: #fa4616;
+    margin-bottom: 4px;
+  }
+  .auri-text {
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #f8fafc;
+  }
+  .auri-avatar-ring {
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 3px solid #fa4616;
+    background: #050507;
+    flex-shrink: 0;
+    box-shadow: 0 12px 30px rgba(250, 70, 22, 0.35);
+  }
+  .auri-avatar-ring img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.36) translateY(14px);
+  }
 </style>
 </head>
 <body>
@@ -499,6 +558,16 @@ function buildSceneHtml(job) {
   </div>
   <div class="topic-bar">TOPIC: ${safeTitle}</div>
   <div class="stage">${bodyContent}</div>
+  ${mascotDataUrl ? `
+  <div class="auri-presenter">
+    <div class="auri-speech">
+      <div class="auri-tag">AURI // EXPLAINING SCENE ${sceneIndex + 1}</div>
+      <div class="auri-text">${safeHook}</div>
+    </div>
+    <div class="auri-avatar-ring">
+      <img src="${mascotDataUrl}" alt="AURI Presenter" />
+    </div>
+  </div>` : ''}
   <div class="caption-dock">
     <div class="caption-meta">SCENE ${sceneIndex + 1} OF ${totalScenes} • LIVE NARRATION CAPTIONS</div>
   </div>

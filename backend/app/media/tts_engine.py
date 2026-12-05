@@ -40,7 +40,13 @@ class TTSEngine:
             return "af_bella"
         return "am_michael"
 
-    def synthesize_speech(self, text: str, output_path: str | Path, duration_seconds: float = None) -> Path:
+    def synthesize_speech(
+        self,
+        text: str,
+        output_path: str | Path,
+        duration_seconds: float = None,
+        speed: float = 1.02,
+    ) -> Path:
         """
         Synchronous and thread-safe entry point:
         1. Local Kokoro TTS (when installed/cached)
@@ -53,8 +59,8 @@ class TTSEngine:
         # 1. Try local Kokoro TTS first
         try:
             synth = _get_kokoro_synthesizer()
-            synth.synthesize(text, self._kokoro_voice(), out_p)
-            LOGGER.info("Synthesized speech via Kokoro TTS (%s)", self._kokoro_voice())
+            synth.synthesize(text, self._kokoro_voice(), out_p, speed=speed)
+            LOGGER.info("Synthesized speech via Kokoro TTS (%s, speed=%.2f)", self._kokoro_voice(), speed)
             return out_p
         except Exception as exc:
             LOGGER.warning("Kokoro TTS unavailable (%s); trying Edge Neural TTS.", exc)

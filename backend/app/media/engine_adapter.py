@@ -114,6 +114,7 @@ def _render_custom_scene_images(
     mapping: Dict[str, Path] = {}
     total = len(scenes)
 
+    mascot_path = BASE_DIR / "frontend" / "public" / "assets" / "branding" / "auri_mascot_clean.jpg"
     for idx, sc in enumerate(scenes):
         shot_id = sc.get("scene_id") or f"scene_{idx + 1:02d}"
         out_png = slides_dir / f"{shot_id}.png"
@@ -123,6 +124,9 @@ def _render_custom_scene_images(
             steps = sents[:4]
         if not steps:
             steps = [str(sc.get("title") or project_title)]
+
+        narration_str = str(sc.get("narration") or sc.get("title") or project_title).strip()
+        first_sentence = re.split(r"(?<=[.!?])\s+", narration_str)[0][:130]
 
         jobs.append({
             "width": 1920,
@@ -135,18 +139,22 @@ def _render_custom_scene_images(
             "title": sc.get("title") or project_title,
             "visualType": sc.get("visual_type") or "studio_ide_walkthrough",
             "points": [str(p)[:90] for p in steps[:4]],
+            "narrationHook": first_sentence,
+            "mascotPath": str(mascot_path) if mascot_path.is_file() else "",
             "outputPath": str(out_png),
         })
         mapping[shot_id] = out_png
 
     jobs_file = slides_dir / "jobs.json"
-    jobs_file.write_text(json.dumps(jobs), encoding="utf-8")
+    jobs_file.write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
+    env = {**os.environ, "NODE_PATH": str(BASE_DIR / "frontend" / "node_modules")}
     try:
         proc = subprocess.run(
             ["node", str(chrome_script), str(jobs_file)],
             capture_output=True,
             text=True,
             timeout=90,
+            env=env,
         )
         if proc.returncode != 0:
             LOGGER.warning("chrome_scene_renderer failed: %s", (proc.stderr or proc.stdout)[-400:])
@@ -286,9 +294,14 @@ def render_cinematic_project(
     (out_dir / "audio").mkdir(parents=True, exist_ok=True)
 
     tts = tts_engine or TTSEngine()
-    cfg = resolve_engine_config(width=1920, height=1080, fps=24)
-    project_title = str(script_data.get("title") or "UiPath Studio Masterclass")
+    raw_title = script_data.get("title") or "UiPath Studio Masterclass"
+    if isinstance(raw_title, dict):
+        project_title = str(raw_title.get("main") or raw_title.get("thumbnail") or "UiPath Studio Masterclass")
+    else:
+        project_title = str(raw_title)
     raw_scenes = script_data.get("scenes", []) or [{"title": project_title, "narration": project_title}]
+    is_short = len(raw_scenes) <= 4 or any(k in project_title.lower() for k in ("short", "reel", "2027"))
+    tts_speed = 1.18 if is_short else 1.04
 
     # 1. Synthesize voiceovers and measure exact durations
     structured_scenes: List[Dict[str, Any]] = []
@@ -299,7 +312,7 @@ def render_cinematic_project(
         scene_id = sc_copy.get("scene_id") or f"scene_{idx + 1:02d}"
         narration_text = str(sc_copy.get("narration") or sc_copy.get("title") or project_title).strip()
         audio_file = out_dir / "audio" / f"{scene_id}.wav"
-        tts.synthesize_speech(narration_text, audio_file)
+        tts.synthesize_speech(narration_text, audio_file, speed=tts_speed)
 
         with wave.open(str(audio_file), "rb") as wf:
             voice_dur = wf.getnframes() / float(wf.getframerate() or 24000)
