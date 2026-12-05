@@ -95,10 +95,12 @@ def _render_custom_scene_images(
     project_title: str,
     scenes: List[Dict[str, Any]],
     out_dir: Path,
+    width: int = 1920,
+    height: int = 1080,
 ) -> Dict[str, Path]:
     """
-    Render prompt-tailored 1920x1080 visual slides per scene using `chrome_scene_renderer.mjs`
-    so every video has fresh visuals matching the exact CEO prompt & Nemotron script.
+    Render prompt-tailored visual slides per scene using `chrome_scene_renderer.mjs`
+    with enforced visual_format variety and native 16:9 or 9:16 recomposition.
     """
     import json
     import re
@@ -108,11 +110,13 @@ def _render_custom_scene_images(
     if not chrome_script.is_file():
         return {}
 
-    slides_dir = out_dir / "custom_slides"
+    slides_dir = out_dir / f"custom_slides_{width}x{height}"
     slides_dir.mkdir(parents=True, exist_ok=True)
     jobs: List[Dict[str, Any]] = []
     mapping: Dict[str, Path] = {}
     total = len(scenes)
+    format_cycle = ("hero_stat", "myth_vs_reality", "pipeline_flow", "timeline_roadmap", "kinetic_quote", "split_comparison")
+    last_format = ""
 
     mascot_path = BASE_DIR / "frontend" / "public" / "assets" / "branding" / "auri_mascot_clean.jpg"
     for idx, sc in enumerate(scenes):
@@ -128,13 +132,22 @@ def _render_custom_scene_images(
         narration_str = str(sc.get("narration") or sc.get("title") or project_title).strip()
         first_sentence = re.split(r"(?<=[.!?])\s+", narration_str)[0][:130]
 
+        fmt = str(sc.get("visual_format") or "").strip()
+        if not fmt or fmt == last_format or fmt not in format_cycle + ("ui_showcase",):
+            fmt = format_cycle[idx % len(format_cycle)]
+            if fmt == last_format:
+                fmt = format_cycle[(idx + 1) % len(format_cycle)]
+        last_format = fmt
+
         jobs.append({
-            "width": 1920,
-            "height": 1080,
+            "width": width,
+            "height": height,
             "sceneIndex": idx,
             "totalScenes": total,
-            "activeStep": 2,  # Show all progressive steps/bullets on the slide
+            "activeStep": 2,
             "isShort": total <= 4 or any(k in project_title.lower() for k in ("short", "reel", "2027", "job", "career")),
+            "visualFormat": fmt,
+            "keyStat": str(sc.get("key_stat") or ""),
             "topic": project_title,
             "chapter": sc.get("chapter") or f"Scene {idx + 1}",
             "title": sc.get("title") or project_title,
@@ -206,6 +219,13 @@ def script_to_scene_specs(
             else:
                 raise FileNotFoundError("No bundled cinematic stills found in autonomia_media_engine")
 
+        motion = str(sc.get("camera_motion") or motions_cycle[idx % len(motions_cycle)])
+        if motion not in motions_cycle:
+            motion = motions_cycle[idx % len(motions_cycle)]
+        trans = sc.get("transition_out") or ("fade" if idx < len(raw_scenes) - 1 else None)
+        if idx >= len(raw_scenes) - 1:
+            trans = None
+
         spec = SceneSpec(
             shot_id=shot_id,
             start=start,
@@ -214,8 +234,8 @@ def script_to_scene_specs(
             title=(line1[:36], line2[:36]),
             support=str(sc.get("visual_description") or sc.get("chapter") or "UiPath Community AJIET")[:70],
             label=f"STEP {idx + 1:02d}",
-            motions=(motions_cycle[idx % len(motions_cycle)],),
-            transition_out="fade" if idx < len(raw_scenes) - 1 else None,
+            motions=(motion,),
+            transition_out=trans,
         )
         specs.append(spec)
         narration_map[shot_id] = str(sc.get("narration") or title_text).strip()
@@ -313,7 +333,9 @@ def render_cinematic_project(
         scene_id = sc_copy.get("scene_id") or f"scene_{idx + 1:02d}"
         narration_text = str(sc_copy.get("narration") or sc_copy.get("title") or project_title).strip()
         audio_file = out_dir / "audio" / f"{scene_id}.wav"
-        tts.synthesize_speech(narration_text, audio_file, speed=tts_speed)
+        pacing = str(sc_copy.get("pacing") or "").lower()
+        scene_speed = 1.16 if (is_short or pacing == "fast") else (0.96 if pacing == "slow" else tts_speed)
+        tts.synthesize_speech(narration_text, audio_file, speed=scene_speed)
 
         with wave.open(str(audio_file), "rb") as wf:
             voice_dur = wf.getnframes() / float(wf.getframerate() or 24000)
@@ -395,15 +417,38 @@ def render_cinematic_project(
         ], "Mux cinematic 16:9 master")
 
     reel_mp4 = out_dir / "reel_9x16.mp4"
-    run_checked([
-        cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-i", str(master_mp4),
-        "-vf", "crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=1080:1920",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-c:a", "copy",
-        "-movflags", "+faststart", str(reel_mp4),
-    ], "Render 9:16 vertical reel")
+    # Native 1080x1920 vertical recomposition (Section 13: never center-crop 16:9!)
+    reel_images = _render_custom_scene_images(project_title, structured_scenes, run_dir, width=1080, height=1920)
+    if reel_images:
+        reel_cfg = resolve_engine_config(
+            width=1080,
+            height=1920,
+            fps=24,
+            fade_out_start_seconds=max(0.0, total_duration - 1.5),
+        )
+        reel_specs, _ = script_to_scene_specs({"title": project_title, "scenes": structured_scenes}, custom_images=reel_images)
+        reel_run = run_dir / "reel_work"
+        for sub in ("shot_clips", "image_beats", "text_layers"):
+            (reel_run / sub).mkdir(parents=True, exist_ok=True)
+        reel_video_only = render_visual_master(reel_specs, reel_run, reel_cfg)
+        run_checked([
+            cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(reel_video_only), "-i", str(mixed_audio),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
+            "-c:a", "aac", "-b:a", "256k", "-ar", str(cfg.sample_rate), "-ac", "2",
+            "-t", str(total_duration), "-movflags", "+faststart", str(reel_mp4),
+        ], "Mux native 9:16 vertical reel")
+    else:
+        run_checked([
+            cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(master_mp4),
+            "-vf", "crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=1080:1920",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-c:a", "copy",
+            "-movflags", "+faststart", str(reel_mp4),
+        ], "Render 9:16 vertical reel fallback")
 
-    # 6. Write Production Manifest
+    # 6. Write Production Manifest (with 5-pillar Creative & Release Gate metadata)
     manifest = {
         "project_id": project_id,
         "title": project_title,
@@ -413,6 +458,29 @@ def render_cinematic_project(
         "updated_at": datetime.utcnow().isoformat(),
         "status": "draft",
         "total_duration": total_duration,
+        "creative_plan": [
+            {
+                "scene_id": s.get("scene_id"),
+                "chapter": s.get("chapter"),
+                "visual_format": s.get("visual_format"),
+                "emotion": s.get("emotion"),
+                "pacing": s.get("pacing"),
+                "camera_motion": s.get("camera_motion"),
+                "transition_out": s.get("transition_out"),
+            }
+            for s in structured_scenes
+        ],
+        "release_gate": {
+            "gate_label": "Ready for Manual Upload",
+            "human_approval_required": True,
+            "pillars": [
+                "technical_validation",
+                "visual_quality_validation",
+                "audio_quality_validation",
+                "narrative_pacing_validation",
+                "human_ceo_approval",
+            ],
+        },
         "scenes": structured_scenes,
         "assembled_master_path": str(master_mp4),
         "assembled_reel_path": str(reel_mp4),

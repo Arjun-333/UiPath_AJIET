@@ -114,18 +114,24 @@ class ShrinithiScriptAgent(BaseAgent):
         prompt = task_context.get("prompt", "UiPath Document Understanding")
         is_short = any(k in prompt.lower() for k in ("short", "reel", "60s", "60 sec"))
         duration_instruction = (
-            "Return ONLY valid JSON with keys 'title' and 'scenes' (4 punchy scenes). "
+            "Return ONLY valid JSON with keys 'title' (string) and 'scenes' (4 punchy scenes). "
             "Target a ~50-second YouTube Short / Reel (~130 spoken words total, ~32 words per scene)."
             if is_short
-            else "Return ONLY valid JSON with keys 'title' and 'scenes' (6 scenes). "
+            else "Return ONLY valid JSON with keys 'title' (string) and 'scenes' (6 scenes). "
                  "Target a ~5-minute YouTube tutorial (~750 spoken words total, ~125 words per scene)."
         )
         system_prompt = (
-            "You are Shrinithi, Lead Scriptwriter for UiPath Community AJIET. "
+            "You are Shrinithi, Creative Director & Lead Scriptwriter for UiPath Community AJIET. "
             f"{duration_instruction} "
-            "Each scene must include: scene_number, chapter, title, visual_type "
-            "(one of: challenge_comparison, studio_ide_walkthrough, workflow_sequence_builder, "
-            "variables_data_manager, live_execution_console, deployment_outro), steps (3-4 short bullets), and narration."
+            "Follow AUTONOMIA Creative Direction: vary visual_format across consecutive scenes (never repeat the same format twice in a row). "
+            "Each scene MUST include: scene_number, chapter, title, narrative_purpose, "
+            "visual_format (one of: hero_stat, myth_vs_reality, pipeline_flow, timeline_roadmap, kinetic_quote, split_comparison, ui_showcase), "
+            "emotion (one of: hook, serious, dramatic, playful, inspirational), "
+            "pacing (one of: fast, moderate, slow), "
+            "camera_motion (one of: push_in, pull_back, pan_right, pan_left, diagonal_drift, ui_focus), "
+            "transition_out (one of: fade, wipeleft, smoothleft, dissolve), "
+            "key_stat (short 2-6 char stat like '2027' or '85%' or '+3x' when relevant, else ''), "
+            "steps (2-4 concise, readable phrases — never full paragraphs), and narration."
         )
         script_raw = await self.llm.generate(prompt, system_prompt=system_prompt, role="scriptwriter")
         script_data = json.loads(script_raw) if isinstance(script_raw, str) and script_raw.startswith("{") else {}

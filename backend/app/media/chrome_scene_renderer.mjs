@@ -36,47 +36,150 @@ function buildSceneHtml(job) {
 
   const mascotDataUrl = loadImageDataUrl(mascotPath);
   const safeHook = escapeHtml(narrationHook || title);
+  const safeTopic = escapeHtml(topic);
+  const safeChapter = escapeHtml(chapter);
+  const safeTitle = escapeHtml(title);
+  const progressPct = Math.round(((sceneIndex + 1) / Math.max(1, totalScenes)) * 100);
+  const visualFormat = job.visualFormat || (job.isShort ? 'hero_stat' : '');
+  const isVertical = width < height;
 
-  if (job.isShort) {
-    const accents = ['#fa4616', '#38bdf8', '#10b981', '#fbbf24'];
-    const accent = accents[sceneIndex % accents.length];
-    const cards = (points.length ? points : [title]).slice(0, 3).map((pt, i) => `
-      <div style="display:flex;align-items:center;gap:18px;padding:22px 26px;border-radius:18px;background:rgba(15,18,26,0.88);border:1.5px solid rgba(255,255,255,0.12);border-left:6px solid ${accent};box-shadow:0 12px 32px rgba(0,0,0,0.45);">
-        <div style="width:42px;height:42px;border-radius:12px;background:${accent};color:#050507;font-weight:900;font-size:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">0${i + 1}</div>
-        <div style="font-size:26px;font-weight:700;color:#f8fafc;line-height:1.25;">${escapeHtml(pt)}</div>
-      </div>
-    `).join('');
+  const CREATIVE_FORMATS = new Set([
+    'hero_stat',
+    'myth_vs_reality',
+    'pipeline_flow',
+    'timeline_roadmap',
+    'kinetic_quote',
+    'split_comparison',
+  ]);
+
+  if (CREATIVE_FORMATS.has(visualFormat) || isVertical) {
+    const fmt = CREATIVE_FORMATS.has(visualFormat) ? visualFormat : 'split_comparison';
+    const isLight = fmt === 'kinetic_quote' || fmt === 'timeline_roadmap';
+    const bgCss = isLight
+      ? 'linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%)'
+      : fmt === 'myth_vs_reality'
+      ? 'radial-gradient(circle at 20% 20%, rgba(244,63,94,0.12), transparent 45%), radial-gradient(circle at 80% 80%, rgba(16,185,129,0.14), transparent 45%), #090b10'
+      : 'radial-gradient(circle at 80% 35%, rgba(250,70,22,0.22), transparent 52%), linear-gradient(135deg, #07090e 0%, #10141f 100%)';
+    const textPrimary = isLight ? '#0f172a' : '#f8fafc';
+    const textMuted = isLight ? '#475569' : '#94a3b8';
+    const cardBg = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,20,30,0.88)';
+    const cardBorder = isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.12)';
+    const accent = '#fa4616';
+    const pts = (points.length ? points : [title]).slice(0, 4).map(escapeHtml);
+    const statVal = escapeHtml(job.keyStat || (/\b(20\d{2}|\d+%|\d+x)\b/i.exec(title + ' ' + pts.join(' '))?.[0] || `0${sceneIndex + 1}`));
+
+    let visualBlock = '';
+    if (fmt === 'hero_stat') {
+      visualBlock = `
+        <div style="display:flex;flex-direction:column;gap:24px;">
+          <div style="display:inline-flex;align-items:baseline;gap:20px;padding:24px 32px;border-radius:20px;background:${cardBg};border:2px solid ${accent};width:fit-content;">
+            <span style="font-size:${isVertical ? 84 : 96}px;font-weight:900;color:${accent};line-height:1;">${statVal}</span>
+            <span style="font-size:24px;font-weight:700;color:${textMuted};text-transform:uppercase;letter-spacing:1.5px;">Key Insight</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            ${pts.slice(0, 3).map((pt, i) => `
+              <div style="display:flex;align-items:center;gap:16px;padding:18px 22px;border-radius:14px;background:${cardBg};border:1px solid ${cardBorder};">
+                <span style="width:34px;height:34px;border-radius:10px;background:${accent};color:#fff;font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i + 1}</span>
+                <span style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>`;
+    } else if (fmt === 'myth_vs_reality') {
+      const leftPt = pts[0] || 'Manual fear & repetitive bottlenecks';
+      const rightPts = pts.slice(1).length ? pts.slice(1) : [pts[0] || 'AI + Human Elevation'];
+      visualBlock = `
+        <div style="display:grid;grid-template-columns:${isVertical ? '1fr' : '1fr 1fr'};gap:20px;">
+          <div style="padding:26px;border-radius:18px;background:rgba(127,29,29,0.22);border:1.5px solid rgba(244,63,94,0.45);">
+            <div style="font-size:15px;font-weight:800;letter-spacing:1.4px;color:#fb7185;text-transform:uppercase;margin-bottom:12px;">The Myth / Old Way</div>
+            <div style="font-size:${isVertical ? 26 : 24}px;font-weight:700;color:#ffe4e6;line-height:1.35;">${leftPt}</div>
+          </div>
+          <div style="padding:26px;border-radius:18px;background:rgba(6,78,59,0.26);border:1.5px solid rgba(16,185,129,0.5);">
+            <div style="font-size:15px;font-weight:800;letter-spacing:1.4px;color:#34d399;text-transform:uppercase;margin-bottom:12px;">The 2027 Reality</div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              ${rightPts.slice(0, 2).map(p => `<div style="font-size:${isVertical ? 24 : 22}px;font-weight:700;color:#ecfdf5;line-height:1.3;">&#10003; ${p}</div>`).join('')}
+            </div>
+          </div>
+        </div>`;
+    } else if (fmt === 'pipeline_flow') {
+      const flowNodes = pts.slice(0, 3);
+      visualBlock = `
+        <div style="display:flex;flex-direction:${isVertical ? 'column' : 'row'};align-items:stretch;gap:16px;">
+          ${flowNodes.map((pt, i) => `
+            <div style="flex:1;padding:24px;border-radius:18px;background:${cardBg};border:1.5px solid ${i === flowNodes.length - 1 ? accent : cardBorder};display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+              <div style="font-size:14px;font-weight:800;letter-spacing:1.5px;color:${accent};text-transform:uppercase;">Stage 0${i + 1}</div>
+              <div style="font-size:${isVertical ? 25 : 22}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</div>
+            </div>
+            ${i < flowNodes.length - 1 ? `<div style="display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:${accent};">${isVertical ? '&darr;' : '&rarr;'}</div>` : ''}
+          `).join('')}
+        </div>`;
+    } else if (fmt === 'timeline_roadmap') {
+      visualBlock = `
+        <div style="display:flex;flex-direction:column;gap:18px;border-left:4px solid ${accent};padding-left:28px;margin-left:12px;">
+          ${pts.slice(0, 3).map((pt, i) => `
+            <div style="position:relative;padding:20px 24px;border-radius:16px;background:${cardBg};border:1px solid ${cardBorder};box-shadow:0 8px 24px rgba(15,23,42,0.06);">
+              <div style="font-size:13px;font-weight:800;letter-spacing:1.4px;color:${accent};text-transform:uppercase;margin-bottom:6px;">Milestone ${i + 1}</div>
+              <div style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</div>
+            </div>
+          `).join('')}
+        </div>`;
+    } else if (fmt === 'kinetic_quote') {
+      visualBlock = `
+        <div style="padding:36px 40px;border-radius:24px;background:${cardBg};border:2px solid ${accent};box-shadow:0 20px 48px rgba(15,23,42,0.10);">
+          <div style="font-size:15px;font-weight:800;letter-spacing:1.6px;color:${accent};text-transform:uppercase;margin-bottom:14px;">Key Takeaway</div>
+          <div style="font-size:${isVertical ? 42 : 44}px;font-weight:900;color:${textPrimary};line-height:1.18;letter-spacing:-0.8px;">&ldquo;${safeHook}&rdquo;</div>
+          ${pts[0] ? `<div style="margin-top:18px;font-size:22px;font-weight:600;color:${textMuted};">${pts[0]}</div>` : ''}
+        </div>`;
+    } else {
+      // split_comparison
+      visualBlock = `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          ${pts.slice(0, 3).map((pt, i) => `
+            <div style="display:flex;align-items:center;gap:18px;padding:20px 24px;border-radius:16px;background:${cardBg};border:1px solid ${cardBorder};border-left:5px solid ${accent};">
+              <span style="font-size:20px;font-weight:900;color:${accent};">0${i + 1}</span>
+              <span style="font-size:${isVertical ? 26 : 23}px;font-weight:700;color:${textPrimary};line-height:1.3;">${pt}</span>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    const bodyLayout = isVertical
+      ? `<div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;gap:32px;position:relative;z-index:2;">
+           <div>
+             <h1 style="font-size:66px;font-weight:900;line-height:1.08;letter-spacing:-1.5px;color:${textPrimary};margin-bottom:28px;">${safeTitle}</h1>
+             ${visualBlock}
+           </div>
+           <div style="display:flex;flex-direction:column;align-items:center;gap:18px;padding-bottom:18px;">
+             ${mascotDataUrl ? `<div style="width:240px;height:240px;border-radius:50%;overflow:hidden;border:4px solid ${accent};background:#050507;box-shadow:0 18px 44px rgba(250,70,22,0.3);"><img src="${mascotDataUrl}" style="width:100%;height:100%;object-fit:cover;transform:scale(1.36) translateY(24px);" /></div>` : ''}
+             <div style="padding:16px 24px;border-radius:16px;background:${cardBg};border:1.5px solid ${accent};font-size:22px;font-weight:600;color:${textPrimary};text-align:center;">&ldquo;${safeHook}&rdquo;</div>
+           </div>
+         </div>`
+      : `<div style="display:grid;grid-template-columns:1.32fr 0.68fr;gap:48px;align-items:center;flex:1;position:relative;z-index:2;">
+           <div>
+             <h1 style="font-size:60px;font-weight:900;line-height:1.08;letter-spacing:-1.4px;color:${textPrimary};margin-bottom:26px;">${safeTitle}</h1>
+             ${visualBlock}
+           </div>
+           <div style="display:flex;flex-direction:column;align-items:center;gap:20px;">
+             ${mascotDataUrl ? `<div style="width:310px;height:310px;border-radius:50%;overflow:hidden;border:5px solid ${accent};background:#050507;box-shadow:0 22px 52px rgba(250,70,22,0.32);"><img src="${mascotDataUrl}" style="width:100%;height:100%;object-fit:cover;transform:scale(1.36) translateY(32px);" /></div>` : ''}
+             <div style="width:100%;padding:18px 22px;border-radius:18px;background:${cardBg};border:2px solid ${accent};font-size:20px;font-weight:600;line-height:1.35;color:${textPrimary};text-align:center;">&ldquo;${safeHook}&rdquo;</div>
+           </div>
+         </div>`;
 
     return `<!DOCTYPE html>
 <html><head><meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: ${width}px; height: ${height}px; overflow: hidden; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background: #050507; color: #fff; }
-  .bg { position: relative; width: 100%; height: 100%; padding: 64px 80px; display: flex; flex-direction: column; justify-content: space-between;
-    background: radial-gradient(circle at 78% 45%, rgba(250,70,22,0.28), transparent 52%), radial-gradient(circle at 15% 85%, rgba(56,189,248,0.14), transparent 45%), linear-gradient(135deg, #050507 0%, #0d1018 100%); }
-  .grid { position: absolute; inset: 0; background-image: linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px); background-size: 56px 56px; pointer-events: none; }
+  html, body { width: ${width}px; height: ${height}px; overflow: hidden; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background: #050507; }
+  .wrap { position: relative; width: 100%; height: 100%; padding: ${isVertical ? '64px 56px' : '52px 72px'}; display: flex; flex-direction: column; justify-content: space-between; background: ${bgCss}; }
   .top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; }
-  .pill { padding: 10px 22px; border-radius: 999px; background: rgba(250,70,22,0.16); border: 1.5px solid #fa4616; font-size: 18px; font-weight: 800; letter-spacing: 1px; color: #fff; text-transform: uppercase; }
-  .step { font-size: 18px; font-weight: 800; letter-spacing: 2px; color: ${accent}; text-transform: uppercase; }
-  .main { position: relative; z-index: 2; display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 56px; align-items: center; flex: 1; }
-  .headline { font-size: 64px; font-weight: 900; line-height: 1.08; letter-spacing: -1.5px; margin-bottom: 28px; text-shadow: 0 8px 28px rgba(0,0,0,0.65); }
-  .cards { display: flex; flex-direction: column; gap: 18px; }
-  .host { display: flex; flex-direction: column; align-items: center; gap: 22px; }
-  .host-ring { width: 340px; height: 340px; border-radius: 50%; overflow: hidden; border: 5px solid ${accent}; background: #050507; box-shadow: 0 24px 60px rgba(250,70,22,0.35); }
-  .host-ring img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.36) translateY(34px); }
-  .bubble { width: 100%; padding: 20px 24px; border-radius: 20px; background: rgba(12,16,24,0.92); border: 2px solid ${accent}; font-size: 22px; font-weight: 600; line-height: 1.35; color: #f1f5f9; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.5); }
-  .bar { position: relative; z-index: 2; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; }
-  .bar-fill { width: ${Math.round(((sceneIndex + 1) / Math.max(1, totalScenes)) * 100)}%; height: 100%; background: linear-gradient(90deg, #fa4616, ${accent}); }
+  .pill { padding: 10px 20px; border-radius: 999px; background: rgba(250,70,22,0.14); border: 1.5px solid ${accent}; font-size: 16px; font-weight: 800; letter-spacing: 0.8px; color: ${textPrimary}; text-transform: uppercase; }
+  .step { font-size: 16px; font-weight: 800; letter-spacing: 2px; color: ${accent}; text-transform: uppercase; }
+  .bar { position: relative; z-index: 2; height: 8px; border-radius: 999px; background: ${isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.12)'}; overflow: hidden; }
+  .bar-fill { width: ${progressPct}%; height: 100%; background: ${accent}; }
 </style></head>
-<body><div class="bg"><div class="grid"></div>
-  <div class="top"><span class="pill">UiPath Community AJIET &bull; ${escapeHtml(chapter)}</span><span class="step">SCENE ${sceneIndex + 1} / ${totalScenes}</span></div>
-  <div class="main">
-    <div><h1 class="headline">${escapeHtml(title)}</h1><div class="cards">${cards}</div></div>
-    <div class="host">
-      ${mascotDataUrl ? `<div class="host-ring"><img src="${mascotDataUrl}" alt="AURI" /></div>` : ''}
-      <div class="bubble">&ldquo;${safeHook}&rdquo;</div>
-    </div>
-  </div>
+<body><div class="wrap">
+  <div class="top"><span class="pill">UiPath Community AJIET &bull; ${safeChapter}</span><span class="step">SCENE ${sceneIndex + 1} / ${totalScenes}</span></div>
+  ${bodyLayout}
   <div class="bar"><div class="bar-fill"></div></div>
 </div></body></html>`;
   }
@@ -85,10 +188,6 @@ function buildSceneHtml(job) {
   const p1 = escapeHtml(points[1] || 'Configure modern unified selectors');
   const p2 = escapeHtml(points[2] || 'Validate data schema and queues');
   const p3 = escapeHtml(points[3] || 'Publish verified package to Orchestrator');
-  const safeTopic = escapeHtml(topic);
-  const safeChapter = escapeHtml(chapter);
-  const safeTitle = escapeHtml(title);
-  const progressPct = Math.round(((sceneIndex + 1) / Math.max(1, totalScenes)) * 100);
 
   let bodyContent = '';
 
