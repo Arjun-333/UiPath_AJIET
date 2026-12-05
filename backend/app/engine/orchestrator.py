@@ -210,13 +210,27 @@ class WorkflowOrchestrator:
                     await asyncio.sleep(1.0)
                     continue
 
+                # Mark all ready tasks in_progress up front, then execute them concurrently
+                ready_ids: List[str] = []
                 for t in ready_tasks:
                     t.status = "in_progress"
-                    await session.commit()
+                    ready_ids.append(t.id)
+                await session.commit()
+
+            async def _execute_single_task(task_id: str) -> None:
+                async with AsyncSessionLocal() as task_session:
+                    from sqlalchemy import select
+                    t_res = await task_session.execute(select(TaskModel).where(TaskModel.id == task_id))
+                    t = t_res.scalar_one_or_none()
+                    if not t:
+                        return
 
                     agent = self.registry.get_agent(t.assigned_agent_id)
                     if not agent:
-                        continue
+                        t.status = "failed"
+                        t.error_message = f"Assigned agent '{t.assigned_agent_id}' not found."
+                        await task_session.commit()
+                        return
 
                     await self.broadcast("task_started", {
                         "task_id": t.id,
@@ -226,8 +240,6 @@ class WorkflowOrchestrator:
                     })
 
                     task_start_time = datetime.utcnow()
-
-                    # Prepare merged input
                     input_payload = {**t.input_data, **context_accumulator, "task_id": t.id, "title": t.title, "project_id": project_id}
                     run_result = await agent.run(input_payload)
                     task_finish_time = datetime.utcnow()
@@ -241,22 +253,20 @@ class WorkflowOrchestrator:
                         if "quality" in t.id and (t.output_data.get("quality_status") == "REVISION_REQUIRED" or t.output_data.get("critical_defects_count", 0) > 0):
                             t.status = "failed"
                             t.error_message = f"Quality gate blocked: {t.output_data.get('critical_defects_count', 0)} critical defects detected."
-                            await session.commit()
+                            await task_session.commit()
                             await self.broadcast("quality_alert", {
                                 "project_id": project_id,
                                 "task_id": t.id,
                                 "score": t.output_data.get("score"),
                                 "defects": t.output_data.get("defects", [])
                             })
-                            continue
+                            return
 
                         t.status = "completed"
 
-                        # Record Workforce Telemetry and Evaluation
                         task_tokens = 950
                         task_cost = 0.0015 * (task_tokens / 1000.0)
-                        
-                        telem = WorkforceTaskTelemetryModel(
+                        task_session.add(WorkforceTaskTelemetryModel(
                             id=f"telem_{t.id}",
                             task_id=t.id,
                             project_id=project_id,
@@ -273,16 +283,12 @@ class WorkflowOrchestrator:
                             status="completed",
                             retry_count=t.retry_count or 0,
                             created_at=task_start_time
-                        )
-                        session.add(telem)
+                        ))
 
-                        eval_score = 100.0
-                        if "score" in t.output_data:
-                            eval_score = float(t.output_data["score"])
+                        eval_score = float(t.output_data["score"]) if "score" in t.output_data else 100.0
                         defects_c = len(t.output_data.get("defects", [])) if isinstance(t.output_data, dict) else 0
                         acc_score = max(0.0, 100.0 - (t.retry_count * 10.0) - (defects_c * 5.0))
-
-                        eval_obj = WorkforceTaskEvaluationModel(
+                        task_session.add(WorkforceTaskEvaluationModel(
                             id=f"eval_{t.id}",
                             task_id=t.id,
                             agent_id=agent.agent_id,
@@ -292,26 +298,23 @@ class WorkflowOrchestrator:
                             defects_count=defects_c,
                             rubric_breakdown={"score": eval_score, "defects": defects_c},
                             created_at=task_finish_time
-                        )
-                        session.add(eval_obj)
+                        ))
 
-                        # Generate professional inter-agent handover message
-                        handoff_recipient = "all"
+                        handoff_recipient = "#general"
                         if "research" in t.id:
                             handoff_recipient = "shrinithi_script"
                             handoff_text = f"Research memo on '{t.input_data.get('topic', '')}' completed. Ready for scriptwriting."
                         elif "script" in t.id:
                             handoff_recipient = "darshan_director"
-                            handoff_text = "Narration script & scene durations approved. Ready for video rendering."
+                            handoff_text = "Narration script & scene durations approved. Handing off to Darshan & Vaishnavi in parallel."
                         elif "render" in t.id:
                             handoff_recipient = "srijana_quality"
-                            handoff_text = "Master video generated with 24kHz neural audio. Handing over for compliance inspection."
+                            handoff_text = "Master video generated with Kokoro neural audio. Handing over for compliance inspection."
                         elif "quality" in t.id:
                             handoff_recipient = "arjun_ceo"
                             score_val = t.output_data.get("score", 9.8)
-                            handoff_text = f"Quality review PASSED (Score: {score_val}/100). Staging in CEO Approval Gate for publication."
+                            handoff_text = f"Quality review PASSED (Score: {score_val}/100). Staging in CEO Approval Gate."
                         else:
-                            handoff_recipient = "#general"
                             handoff_text = f"Task completed: {t.title}"
 
                         recip_agent = self.registry.get_agent(handoff_recipient)
@@ -319,7 +322,7 @@ class WorkflowOrchestrator:
                         recip_name = recip_agent.name if recip_agent else handoff_recipient
 
                         msg_id = f"msg_{uuid.uuid4().hex[:8]}"
-                        msg_obj = AgentMessageModel(
+                        task_session.add(AgentMessageModel(
                             id=msg_id,
                             sender_id=agent.agent_id,
                             sender_name=agent.name,
@@ -330,8 +333,7 @@ class WorkflowOrchestrator:
                             message_type="handoff",
                             content=handoff_text,
                             project_id=project_id
-                        )
-                        session.add(msg_obj)
+                        ))
 
                         await self.broadcast("agent_message", {
                             "id": msg_id,
@@ -347,7 +349,6 @@ class WorkflowOrchestrator:
                             "created_at": datetime.utcnow().isoformat()
                         })
 
-                        # If cross-floor collaboration, trigger an escalator/stairs transit
                         if agent.floor != recip_floor and not handoff_recipient.startswith("#"):
                             await self.broadcast("agent_transit", {
                                 "agent_id": agent.agent_id,
@@ -358,7 +359,6 @@ class WorkflowOrchestrator:
                                 "purpose": handoff_text[:50]
                             })
 
-                        # If this is Level 3 task (Publishing / External action), route to CEO Approval
                         if t.permission_level == 3:
                             t.status = "review"
                             approval_id = f"appr_{uuid.uuid4().hex[:8]}"
@@ -372,8 +372,8 @@ class WorkflowOrchestrator:
                                 preview_data=context_accumulator,
                                 status="pending"
                             )
-                            session.add(approval)
-                            await session.commit()
+                            task_session.add(approval)
+                            await task_session.commit()
 
                             auri = self.registry.get_agent("auri_ceo_interface") or self.registry.get_agent("orbi_ceo_interface")
                             if auri:
@@ -386,7 +386,7 @@ class WorkflowOrchestrator:
                                 "preview": approval.preview_url
                             })
                         else:
-                            await session.commit()
+                            await task_session.commit()
 
                         await self.broadcast("task_completed", {
                             "task_id": t.id,
@@ -396,8 +396,7 @@ class WorkflowOrchestrator:
                     else:
                         t.status = "failed"
                         t.error_message = run_result.get("error", "Unknown agent failure")
-                        
-                        telem = WorkforceTaskTelemetryModel(
+                        task_session.add(WorkforceTaskTelemetryModel(
                             id=f"telem_{t.id}",
                             task_id=t.id,
                             project_id=project_id,
@@ -412,10 +411,11 @@ class WorkflowOrchestrator:
                             retry_count=t.retry_count or 0,
                             failure_category="agent_error",
                             created_at=task_start_time
-                        )
-                        session.add(telem)
-                        await session.commit()
+                        ))
+                        await task_session.commit()
                         await self.broadcast("task_failed", {"task_id": t.id, "error": t.error_message})
+
+            await asyncio.gather(*(_execute_single_task(tid) for tid in ready_ids))
 
             await asyncio.sleep(0.5)
 
