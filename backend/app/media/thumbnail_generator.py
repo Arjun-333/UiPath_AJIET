@@ -19,6 +19,8 @@ def _extract_punchy_hook(raw_title: str, fallback_subtitle: str) -> tuple[str, s
     t = raw_title.strip()
     low = t.lower()
 
+    if "queue" in low:
+        return "SCALE BOTS 10X FASTER!", "UiPath Orchestrator Queues Explained"
     if "orchestrator" in low or "trigger" in low:
         return "AUTO-RUN BOTS 24/7", "UiPath Orchestrator Trigger Scheduling"
     if "debug" in low:

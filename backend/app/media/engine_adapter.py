@@ -16,8 +16,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import autonomia_media_engine as ame
+from autonomia_media_engine.audio import mixer as _ame_mixer
 from autonomia_media_engine.audio.generator import generate_scene_sfx, make_original_ambient_music
 from autonomia_media_engine.audio.mixer import mix_voice_music_sfx, pcm_rms_dbfs
+
+if not shutil.which("ffprobe") and not os.environ.get("FFPROBE_PATH"):
+    def _wav_duration_fallback(path: Path, _config: Any = None) -> float:
+        with wave.open(str(path), "rb") as wf:
+            return wf.getnframes() / float(wf.getframerate() or 48000)
+
+    _ame_mixer.probe_audio_duration = _wav_duration_fallback
 from autonomia_media_engine.config import EngineConfig, _find_font
 from autonomia_media_engine.ffmpeg import full_decode_ok, run_checked
 from autonomia_media_engine.models import RenderRequest, SFXEvent, SceneSpec, VoiceTrack
@@ -53,6 +61,7 @@ def resolve_engine_config(
     width: int = 1920,
     height: int = 1080,
     fps: int = 24,
+    fade_out_start_seconds: float = 59.0,
 ) -> EngineConfig:
     """Build an EngineConfig without failing if standalone `ffprobe` is absent."""
     ffmpeg = resolve_ffmpeg_exe()
@@ -63,6 +72,9 @@ def resolve_engine_config(
         width=width,
         height=height,
         fps=fps,
+        voice_gain=2.2,
+        music_gain=0.14,
+        fade_out_start_seconds=fade_out_start_seconds,
         ffmpeg=ffmpeg,
         ffprobe=ffprobe,
         font_bold=bold if Path(bold).is_file() else None,
@@ -241,6 +253,12 @@ def render_cinematic_project(
         voice_tracks.append(VoiceTrack(shot_id=scene_id, path=audio_file, start=start + 0.15, duration=voice_dur, text=narration_text))
 
     total_duration = round(cursor, 3)
+    cfg = resolve_engine_config(
+        width=1920,
+        height=1080,
+        fps=24,
+        fade_out_start_seconds=max(0.0, total_duration - 1.5),
+    )
     specs, _ = script_to_scene_specs({"title": project_title, "scenes": structured_scenes})
 
     # 2. Render cinematic 1080p visual master (zoompan + xfade)
@@ -265,15 +283,31 @@ def render_cinematic_project(
         chapters_lines.append(f"{mins:02d}:{secs:02d} {sc.get('chapter') or sc.get('title') or sc['scene_id']}")
     chapters_path.write_text("\n".join(chapters_lines), encoding="utf-8")
 
-    # 5. Mux 16:9 Master + 9:16 Vertical Reel
+    # 5. Mux 16:9 Master (with -14 LUFS loudness normalization + cute AURI corner mascot) + 9:16 Vertical Reel
     master_mp4 = out_dir / "master_16x9.mp4"
-    run_checked([
-        cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-i", str(video_only), "-i", str(mixed_audio),
-        "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", str(cfg.sample_rate), "-ac", "2",
-        "-t", str(total_duration), "-movflags", "+faststart", str(master_mp4),
-    ], "Mux cinematic 16:9 master")
+    auri_gif = BASE_DIR / "frontend" / "public" / "assets" / "sprites" / "auri" / "orbi_waving.gif"
+    if auri_gif.is_file():
+        run_checked([
+            cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(video_only), "-i", str(mixed_audio),
+            "-ignore_loop", "0", "-i", str(auri_gif),
+            "-filter_complex",
+            "[2:v]scale=116:116:flags=neighbor[auri];[0:v][auri]overlay=W-w-28:H-h-24:shortest=1[outv]",
+            "-map", "[outv]", "-map", "1:a:0",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
+            "-c:a", "aac", "-b:a", "256k", "-ar", str(cfg.sample_rate), "-ac", "2",
+            "-t", str(total_duration), "-movflags", "+faststart", str(master_mp4),
+        ], "Mux cinematic 16:9 master with AURI mascot")
+    else:
+        run_checked([
+            cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(video_only), "-i", str(mixed_audio),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
+            "-c:a", "aac", "-b:a", "256k", "-ar", str(cfg.sample_rate), "-ac", "2",
+            "-t", str(total_duration), "-movflags", "+faststart", str(master_mp4),
+        ], "Mux cinematic 16:9 master")
 
     reel_mp4 = out_dir / "reel_9x16.mp4"
     run_checked([
