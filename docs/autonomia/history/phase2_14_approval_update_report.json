@@ -1,0 +1,15 @@
+{
+  "phase": "2.14",
+  "status": "approved_with_s06_replacement_pending",
+  "canonical_brief_id": "1e8990a447",
+  "phase2_15_entry_allowed_for_engineering": true,
+  "publication_ready": false,
+  "approved_voice_profiles": [
+    "kokoro_af_bella",
+    "kokoro_am_michael"
+  ],
+  "voice_selection_mode": "select_one_profile_per_video",
+  "s06_replacement_required": true,
+  "updated_manifest": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_14_alignment_and_voice_finalization/1e8990a447/20261130T154620Z/approval_update/phase2_14_canonical_production_manifest_approved.json",
+  "created_at_utc": "2026-11-30T15:57:29.566561+00:00"
+}

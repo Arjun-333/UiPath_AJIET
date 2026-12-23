@@ -1,0 +1,395 @@
+{
+  "schema_version": "1.0",
+  "project": "AUTONOMIA Video Production Engine",
+  "phase": "2.14",
+  "status": "approved_with_s06_replacement_pending",
+  "created_at_utc": "2026-11-30T15:46:28.703061+00:00",
+  "project_root": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine",
+  "canonical_production_plan": {
+    "brief_id": "1e8990a447",
+    "style": "product_showcase",
+    "plan_phase": "2.6 / 2.8 product_showcase lineage",
+    "phase2_6_plan": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_6_creative_director/plans/1e8990a447_product_showcase.json",
+    "phase2_8_plan": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_8_creative_intelligence/plans/1e8990a447_product_showcase_creative.json",
+    "shot_count": 7,
+    "duration_seconds": 60.0,
+    "frame_size": [
+      1920,
+      1080
+    ],
+    "fps": 24
+  },
+  "timeline": [
+    {
+      "shot_id": "S01",
+      "start": 0.0,
+      "end": 10.0,
+      "duration": 10.0
+    },
+    {
+      "shot_id": "S02",
+      "start": 10.0,
+      "end": 19.0,
+      "duration": 9.0
+    },
+    {
+      "shot_id": "S03",
+      "start": 19.0,
+      "end": 27.0,
+      "duration": 8.0
+    },
+    {
+      "shot_id": "S04",
+      "start": 27.0,
+      "end": 35.0,
+      "duration": 8.0
+    },
+    {
+      "shot_id": "S05",
+      "start": 35.0,
+      "end": 43.0,
+      "duration": 8.0
+    },
+    {
+      "shot_id": "S06",
+      "start": 43.0,
+      "end": 51.0,
+      "duration": 8.0
+    },
+    {
+      "shot_id": "S07",
+      "start": 51.0,
+      "end": 60.0,
+      "duration": 9.0
+    }
+  ],
+  "lineage_reconciliation": {
+    "phase2_5_legacy_prototype": {
+      "format": "8 editorial shots / 30 seconds",
+      "decision": "predecessor prototype; not the active master timeline"
+    },
+    "phase2_6_selected_plan": {
+      "brief_id": "1e8990a447",
+      "style": "product_showcase",
+      "shot_count": 7,
+      "duration_seconds": 60
+    },
+    "phase2_10_audio_brief_id": "1e8990a447",
+    "phase2_12_legacy_visual_brief_id": null,
+    "phase2_12_audio_brief_id": null,
+    "phase2_12_branch_decision": "legacy motion_graphics branch; do not merge its plan ID into the product_showcase master",
+    "phase2_13_2_visual_source": "Phase 2.5 cinematic stills plus user-supplied UI reference mapped to the canonical seven-shot timeline",
+    "mapping_method": "explicit S01-S07 shot mapping; semantic review remains human-approved"
+  },
+  "scene_assets": [
+    {
+      "shot_id": "S01",
+      "start": 0.0,
+      "end": 10.0,
+      "duration": 10.0,
+      "scene_label": "Cinematic HQ hero",
+      "narrative_purpose": "Establish AUTONOMIA and the overall concept.",
+      "evidence_type": "AI-generated cinematic atmosphere",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/01_cinematic_hq_hero.jpg"
+      ],
+      "image_exists": [
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "push_in"
+      ],
+      "transition_out": "fade"
+    },
+    {
+      "shot_id": "S02",
+      "start": 10.0,
+      "end": 19.0,
+      "duration": 9.0,
+      "scene_label": "Collaboration floor",
+      "narrative_purpose": "Move from fragmented work toward a connected workspace.",
+      "evidence_type": "AI-generated cinematic atmosphere",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/04_collaboration_floor.jpg"
+      ],
+      "image_exists": [
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "pan_right"
+      ],
+      "transition_out": "wipeleft"
+    },
+    {
+      "shot_id": "S03",
+      "start": 19.0,
+      "end": 27.0,
+      "duration": 8.0,
+      "scene_label": "HQ architecture",
+      "narrative_purpose": "Show the shared workspace structure.",
+      "evidence_type": "Conceptual AI-generated visualization",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/02_hq_architecture.jpg"
+      ],
+      "image_exists": [
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "pull_back"
+      ],
+      "transition_out": "smoothleft"
+    },
+    {
+      "shot_id": "S04",
+      "start": 27.0,
+      "end": 35.0,
+      "duration": 8.0,
+      "scene_label": "Focus and production",
+      "narrative_purpose": "Move from focused work into production; two source images are mapped to this beat.",
+      "evidence_type": "AI-generated cinematic atmosphere",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/03_focus_workspace.jpg",
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/06_media_production_studio.jpg"
+      ],
+      "image_exists": [
+        true,
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "pan_left",
+        "push_in"
+      ],
+      "transition_out": "wipeup"
+    },
+    {
+      "shot_id": "S05",
+      "start": 35.0,
+      "end": 43.0,
+      "duration": 8.0,
+      "scene_label": "Coordinated agents",
+      "narrative_purpose": "Illustrate agent roles and orchestration; this is conceptual, not product evidence.",
+      "evidence_type": "Conceptual AI-generated visualization",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/05_agent_orchestration.jpg"
+      ],
+      "image_exists": [
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "diagonal_drift"
+      ],
+      "transition_out": "dissolve",
+      "human_approval": true,
+      "disclaimer_required": true
+    },
+    {
+      "shot_id": "S06",
+      "start": 43.0,
+      "end": 51.0,
+      "duration": 8.0,
+      "scene_label": "Virtual HQ interface",
+      "narrative_purpose": "Show the supplied interface reference; confirm it is current and approved for external use.",
+      "evidence_type": "Replacement product screenshot or screen recording required",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_13_2_reference/autonomia_virtual_hq_ui_reference.png"
+      ],
+      "image_exists": [
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "ui_focus"
+      ],
+      "transition_out": "circleopen",
+      "human_approval": false,
+      "replacement_status": "requested_not_yet_supplied",
+      "existing_reference_approved_for_final_use": false,
+      "replacement_requirements": [
+        "Current, genuine AUTONOMIA Virtual HQ screenshot or screen recording",
+        "No fabricated or AI-generated product interface",
+        "Confirm permission for external use"
+      ]
+    },
+    {
+      "shot_id": "S07",
+      "start": 51.0,
+      "end": 60.0,
+      "duration": 9.0,
+      "scene_label": "Connected-future outro",
+      "narrative_purpose": "Close the story with the AUTONOMIA concept.",
+      "evidence_type": "AI-generated cinematic atmosphere",
+      "image_paths": [
+        "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_5/cinematic_stills/08_connected_future_outro.jpg"
+      ],
+      "image_exists": [
+        true
+      ],
+      "all_images_present": true,
+      "motion": [
+        "pull_back"
+      ],
+      "transition_out": null
+    }
+  ],
+  "audio": {
+    "current_master_wav": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_10_audio_production/1e8990a447/mix/audio_master.wav",
+    "current_video_candidate": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_13_2_cinematic_image_led_rebuild/1e8990a447/20261126T210006Z/AUTONOMIA_60s_PHASE2_13_2_CINEMATIC_REVIEW_CANDIDATE.mp4",
+    "voice_candidates_report": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_14_alignment_and_voice_finalization/1e8990a447/20261130T154620Z/phase2_14_voice_audition_report.json",
+    "selected_voice_id": null,
+    "selected_voice_file": null,
+    "approved_voice_profiles": [
+      "kokoro_af_bella",
+      "kokoro_am_michael"
+    ],
+    "voice_selection_mode": "select_one_profile_per_video",
+    "current_candidate_revoiced": false
+  },
+  "human_approvals": {
+    "canonical_seven_shot_60s_timeline": true,
+    "visual_to_audio_scene_mapping": true,
+    "cinematic_scene_sequence_and_text_balance": true,
+    "narration_copy": true,
+    "s05_is_conceptual_not_product_proof": true,
+    "s06_ui_reference_is_current_and_approved_for_external_use": false
+  },
+  "voice_approval": {
+    "approved_voice_profiles": [
+      {
+        "voice_id": "kokoro_af_bella",
+        "engine": "Kokoro",
+        "voice_type": "female",
+        "status": "approved_for_selection"
+      },
+      {
+        "voice_id": "kokoro_am_michael",
+        "engine": "Kokoro",
+        "voice_type": "male",
+        "status": "approved_for_selection"
+      }
+    ],
+    "selection_mode": "select_one_profile_per_video",
+    "default_voice_id": null,
+    "selected_voice_id_for_current_video": null
+  },
+  "technical_checks": {
+    "total": 16,
+    "passed": 16,
+    "all_passed": true,
+    "checks": [
+      {
+        "name": "phase2_6_report_found",
+        "passed": true,
+        "detail": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_6_creative_director/phase2_6_execution_report.json"
+      },
+      {
+        "name": "phase2_10_report_found",
+        "passed": true,
+        "detail": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_10_audio_production/1e8990a447/reports/phase2_10_execution_report.json"
+      },
+      {
+        "name": "phase2_13_2_report_found",
+        "passed": true,
+        "detail": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_13_2_cinematic_image_led_rebuild/1e8990a447/20261126T210006Z/reports/phase2_13_2_execution_report.json"
+      },
+      {
+        "name": "canonical_brief_id_is_1e8990a447",
+        "passed": true,
+        "detail": "1e8990a447"
+      },
+      {
+        "name": "phase2_6_and_2_10_brief_ids_agree",
+        "passed": true,
+        "detail": "2.6=1e8990a447; 2.10=1e8990a447"
+      },
+      {
+        "name": "canonical_style_is_product_showcase",
+        "passed": true,
+        "detail": "product_showcase"
+      },
+      {
+        "name": "seven_shot_sequence",
+        "passed": true,
+        "detail": "['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07']"
+      },
+      {
+        "name": "timeline_starts_at_zero",
+        "passed": true,
+        "detail": "0.0"
+      },
+      {
+        "name": "timeline_contiguous",
+        "passed": true,
+        "detail": "adjacent shot boundaries checked"
+      },
+      {
+        "name": "timeline_ends_at_60s",
+        "passed": true,
+        "detail": "60.0"
+      },
+      {
+        "name": "seven_visual_map_rows",
+        "passed": true,
+        "detail": "7"
+      },
+      {
+        "name": "all_scene_assets_present",
+        "passed": true,
+        "detail": "7"
+      },
+      {
+        "name": "p2_10_master_audio_exists",
+        "passed": true,
+        "detail": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_10_audio_production/1e8990a447/mix/audio_master.wav"
+      },
+      {
+        "name": "p2_13_2_candidate_exists",
+        "passed": true,
+        "detail": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_13_2_cinematic_image_led_rebuild/1e8990a447/20261126T210006Z/AUTONOMIA_60s_PHASE2_13_2_CINEMATIC_REVIEW_CANDIDATE.mp4"
+      },
+      {
+        "name": "s05_marked_conceptual",
+        "passed": true,
+        "detail": "S05 must not be described as verified product behavior"
+      },
+      {
+        "name": "s06_ui_reference_present",
+        "passed": true,
+        "detail": "['/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/assets/phase2_13_2_reference/autonomia_virtual_hq_ui_reference.png']"
+      }
+    ]
+  },
+  "publication_ready": false,
+  "phase2_15_entry_allowed": true,
+  "explicit_limits": [
+    "AI-generated cinematic stills are illustrative atmosphere, not literal product footage.",
+    "S05 is conceptual agent-orchestration imagery, not proof of a live agent system.",
+    "S06 is a user-supplied UI reference; external-use permission and currentness require human confirmation.",
+    "A technical pass is not a subjective quality score.",
+    "No final video render is performed in Phase 2.14."
+  ],
+  "human_decisions": {
+    "recorded_at_utc": "2026-11-30T15:57:29.550188+00:00",
+    "source": "User's explicit Phase 2.14 production decisions",
+    "timeline": "approve",
+    "visual_mapping": "approve",
+    "image_text_balance": "approve",
+    "narration": "approve",
+    "s05_conceptual_disclaimer": "keep",
+    "s06_action": "replace",
+    "voice_profiles": [
+      "kokoro_af_bella",
+      "kokoro_am_michael"
+    ]
+  },
+  "phase2_15_entry_scope": "Renderer engineering may proceed with an explicit S06 placeholder. Do not publish until genuine replacement S06 media is supplied and approved.",
+  "publication_blockers": [
+    "S06 replacement screenshot or screen recording not yet supplied and externally approved.",
+    "Select one approved Kokoro profile for this video render.",
+    "Integrate the selected Kokoro narration and rerun final release checks."
+  ]
+}

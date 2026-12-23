@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Agent, Project, Approval, RosterSummary } from '../types';
-import { Terminal, Send, Mic, Play, CheckCircle, Clock, AlertTriangle, Video, Sparkles, Film, ShieldCheck, Trash2, RefreshCw, XCircle } from 'lucide-react';
+import { Terminal, Send, Mic, Play, CheckCircle, Clock, AlertTriangle, Video, Sparkles, Film, ShieldCheck, Trash2, RefreshCw, XCircle, Layout, FileText } from 'lucide-react';
+import { PreProductionStudio } from './PreProductionStudio';
+import { DraftScriptModal } from './DraftScriptModal';
 
 interface Props {
   summary: RosterSummary;
@@ -31,6 +33,8 @@ export const CeoCommandCenter: React.FC<Props> = ({
   const [filter, setFilter] = useState<'all' | 'running' | 'completed' | 'failed'>('all');
   const [isCleaning, setIsCleaning] = useState(false);
   const [showAllPipelines, setShowAllPipelines] = useState(false);
+  const [reviewProjectId, setReviewProjectId] = useState<string | null>(null);
+  const [showDraftModal, setShowDraftModal] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,9 +183,19 @@ export const CeoCommandCenter: React.FC<Props> = ({
 
       {/* CEO Natural Language Prompt Console */}
       <div className="pixel-card p-5 bg-slate-900/95 border border-slate-800 rounded-2xl space-y-3">
-        <div className="flex items-center space-x-2 text-slate-300">
-          <Terminal className="w-4 h-4 text-[#fa4616]" />
-          <h3 className="text-xs font-bold uppercase tracking-wider text-white">Direct Natural Language Dispatch</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-300">
+          <div className="flex items-center space-x-2">
+            <Terminal className="w-4 h-4 text-[#fa4616]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white">Direct Natural Language Dispatch</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDraftModal(true)}
+            className="pixel-btn flex items-center gap-1.5 px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-[#fa4616]/50 hover:border-[#fa4616] text-orange-300 hover:text-white rounded-lg text-xs font-bold"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#fa4616]" />
+            <span>From Draft Script</span>
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="relative flex items-center">
@@ -324,6 +338,16 @@ export const CeoCommandCenter: React.FC<Props> = ({
                     </span>
 
                     <button
+                      type="button"
+                      onClick={() => setReviewProjectId(proj.id)}
+                      className="flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold"
+                      title="Open Pre-Production Studio"
+                    >
+                      <Layout className="w-3.5 h-3.5 text-[#fa4616]" />
+                      <span>Plan</span>
+                    </button>
+
+                    <button
                       onClick={() => handleDeleteProject(proj.id)}
                       className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-950/30 rounded-lg transition-colors border border-transparent hover:border-red-500/30"
                       title="Delete Pipeline"
@@ -383,6 +407,18 @@ export const CeoCommandCenter: React.FC<Props> = ({
           </>
         )}
       </div>
+      {reviewProjectId && (
+        <PreProductionStudio projectId={reviewProjectId} onClose={() => setReviewProjectId(null)} />
+      )}
+      {showDraftModal && (
+        <DraftScriptModal
+          onClose={() => setShowDraftModal(false)}
+          onCreated={(pid) => {
+            setShowDraftModal(false);
+            setReviewProjectId(pid);
+          }}
+        />
+      )}
     </div>
   );
 };

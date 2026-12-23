@@ -1,6 +1,7 @@
 import { chromium } from '../../../frontend/node_modules/playwright/index.mjs';
 import fs from 'fs';
 import path from 'path';
+import { buildArchetypeSvg, isDiagramArchetype } from './diagram_archetypes.mjs';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -11,240 +12,335 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function buildSceneHtml(job) {
+const STYLE_THEMES = {
+  autonomia_dark: {
+    bg: 'radial-gradient(circle at 82% 18%, rgba(250, 70, 22, 0.10), transparent 45%), #080c14',
+    cardBg: 'rgba(15, 23, 42, 0.88)',
+    cardBorder: '#243044',
+    text: '#f8fafc',
+    muted: '#94a3b8',
+    accent: '#fa4616',
+    accent2: '#38bdf8',
+    accent3: '#34d399',
+    topbarBg: 'rgba(11, 16, 28, 0.96)',
+    dockBg: 'rgba(6, 10, 18, 0.90)',
+    codeBg: '#05080f',
+    footerBg: '#05080f',
+  },
+  educational_documentary: {
+    bg: 'radial-gradient(circle at 82% 18%, rgba(250, 70, 22, 0.10), transparent 45%), #080c14',
+    cardBg: 'rgba(15, 23, 42, 0.90)',
+    cardBorder: '#243044',
+    text: '#f8fafc',
+    muted: '#94a3b8',
+    accent: '#fa4616',
+    accent2: '#38bdf8',
+    accent3: '#10b981',
+    topbarBg: 'rgba(11, 16, 28, 0.96)',
+    dockBg: 'rgba(6, 10, 18, 0.92)',
+    codeBg: '#05080f',
+    footerBg: '#05080f',
+  },
+  clean_studio: {
+    bg: 'linear-gradient(135deg, #f8fafc 0%, #eef2f7 100%)',
+    cardBg: '#ffffff',
+    cardBorder: '#cbd5e1',
+    text: '#0f172a',
+    muted: '#475569',
+    accent: '#ea580c',
+    accent2: '#0284c7',
+    accent3: '#059669',
+    topbarBg: 'linear-gradient(90deg, #0f172a 0%, #1e293b 100%)',
+    dockBg: 'rgba(15, 23, 42, 0.92)',
+    codeBg: '#0f172a',
+    footerBg: '#0f172a',
+  },
+  high_contrast_orange: {
+    bg: '#000000',
+    cardBg: '#0d0d10',
+    cardBorder: '#fa4616',
+    text: '#ffffff',
+    muted: '#d4d4d8',
+    accent: '#fa4616',
+    accent2: '#fb923c',
+    accent3: '#22c55e',
+    topbarBg: '#fa4616',
+    dockBg: 'rgba(0, 0, 0, 0.94)',
+    codeBg: '#09090b',
+    footerBg: '#000000',
+  },
+};
+
+const LEGACY_MAP = {
+  challenge_comparison: 'comparison_matrix',
+  studio_ide_walkthrough: 'ecosystem_pipeline',
+  workflow_sequence_builder: 'step_timeline',
+  variables_data_manager: 'concept_diagram',
+  live_execution_console: 'demo_recording_pip',
+  deployment_outro: 'key_takeaways_outro',
+};
+
+function buildBody(vt, job, t, phase = 0) {
+  if (isDiagramArchetype(vt)) {
+    const activeIdx = Math.min(3, Number(job.activeStep || 0));
+    return `<div class="svg-stage">${buildArchetypeSvg(vt, job, phase, activeIdx)}</div>`;
+  }
+
+  const rawPts = (job.points || []).map(p => String(p || '').trim()).filter(Boolean);
+  const uniqPts = [...new Set(rawPts)].map(p => escapeHtml(p));
+  const pts = uniqPts.length ? uniqPts : [escapeHtml(job.title || 'Core Concept')];
+  const safeTopic = escapeHtml(job.topic || 'UiPath Automation');
+  const safeTitle = escapeHtml(job.title || safeTopic);
+  const safeDesc = escapeHtml(job.visualDescription || '');
+  const hubLabel = escapeHtml(job.hubLabel || job.title || safeTopic);
+  const step = Math.max(0, Math.min(3, Number(job.activeStep || 0)));
+
+  if (vt === 'title_hook' || vt === 'cinematic_hook') {
+    const chips = pts.slice(0, 3);
+    return `
+      <div class="hero-grid">
+        <div class="hero-left">
+          <div class="eyebrow">UIPATH COMMUNITY AJIET • TECHNICAL MASTERCLASS</div>
+          <div class="hero-title">${safeTitle}</div>
+          <div class="hero-sub">${safeDesc || `Deep-dive guide covering ${safeTopic}`}</div>
+          <div class="chip-row">
+            ${chips.map((c, i) => `<span class="hero-chip ${i === Math.min(step, chips.length - 1) ? 'chip-hi' : ''}">${c}</span>`).join('')}
+          </div>
+        </div>
+        <div class="hero-right card">
+          <div class="card-head" style="background:${t.accent}">WHAT YOU WILL LEARN</div>
+          <div class="stack">
+            ${pts.slice(0, 4).map((pt, i) => `
+              <div class="row-item ${i <= step + 1 ? 'row-active' : ''}">
+                <span class="num-pill">${i + 1}</span><span>${pt}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (vt === 'comparison_matrix') {
+    const cmp = job.comparison || {};
+    const leftTitle = escapeHtml(cmp.leftTitle || 'UNSTRUCTURED / DEFAULT');
+    const leftItems = (cmp.leftItems && cmp.leftItems.length ? cmp.leftItems : [
+      'Flexible structure with no upfront contract',
+      'Missing fields surface late during execution',
+      'Harder to align multiple producer workflows',
+      'Limited validation feedback before persistence',
+    ]).map(x => escapeHtml(x));
+    const rightTitle = escapeHtml(cmp.rightTitle || 'STRUCTURED / VALIDATED');
+    const rightItems = (cmp.rightItems && cmp.rightItems.length ? cmp.rightItems : pts.slice(0, 4)).map(x => escapeHtml(x));
+    return `
+      <div class="grid-2">
+        <div class="card ${step === 0 ? 'glow-err' : ''}">
+          <div class="card-head" style="background:#be123c">${leftTitle}</div>
+          <div class="stack">
+            ${leftItems.map(item => `<div class="row-item"><span class="dot red"></span><span>${item}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="card ${step >= 1 ? 'glow-ok' : ''}">
+          <div class="card-head" style="background:#059669">${rightTitle}</div>
+          <div class="stack">
+            ${rightItems.map((pt, i) => `
+              <div class="row-item ${step >= 1 && i <= step + 1 ? 'row-active' : ''}">
+                <span class="num-pill ok-bg">${i + 1}</span><span>${pt}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (vt === 'architecture_flow') {
+    const defaultLabels = ['STATE 1', 'STATE 2', 'STATE 3', 'STATE 4'];
+    const labels = (job.flowLabels && job.flowLabels.length ? job.flowLabels : defaultLabels).map(x => escapeHtml(x));
+    const nodes = pts.slice(0, 4).map((desc, i) => ({ label: labels[i] || `STAGE ${i + 1}`, desc }));
+    return `
+      <div class="card arch-wrap">
+        <div class="card-head" style="background:${t.accent2}">SYSTEM ARCHITECTURE — ${safeTitle}</div>
+        <div class="arch-row">
+          ${nodes.map((n, i) => `
+            <div class="arch-node ${i === step || (step >= 2 && i >= nodes.length - 2) ? 'node-hi' : ''}">
+              <div class="node-kicker">${n.label}</div>
+              <div class="node-body">${n.desc}</div>
+            </div>
+            ${i < nodes.length - 1 ? `<div class="arch-arrow">➜</div>` : ''}
+          `).join('')}
+        </div>
+        <div class="arch-footer">
+          <span class="mono" style="color:${t.accent2}">STAGE ${Math.min(step + 1, nodes.length)}/${nodes.length}:</span>
+          <span>${safeDesc || 'Source-grounded architectural overview'}</span>
+        </div>
+      </div>`;
+  }
+
+  if (vt === 'code_or_xml_walkthrough') {
+    const rawSnippet = Array.isArray(job.codeSnippet) ? job.codeSnippet : null;
+    const codeLines = rawSnippet && rawSnippet.length
+      ? rawSnippet.map((ln, i) => {
+          const isHi = (step === 0 && i >= 1 && i <= 3) || (step === 1 && i >= 4 && i <= 6) || (step >= 2 && i >= 7);
+          return `<div class="${isHi ? 'code-hi' : ''}">${escapeHtml(ln)}</div>`;
+        }).join('')
+      : `
+          <div><span class="ck">{</span></div>
+          <div class="${step === 0 ? 'code-hi' : ''}">  <span class="ca">"topic"</span>: <span class="cs">"${safeTopic}"</span>,</div>
+          ${pts.slice(0, 3).map((pt, i) => `<div class="${step === i ? 'code-hi' : ''}">  <span class="ca">"step_${i + 1}"</span>: <span class="cs">"${pt}"</span>${i < Math.min(3, pts.length) - 1 ? ',' : ''}</div>`).join('')}
+          <div><span class="ck">}</span></div>`;
+    const codeHead = escapeHtml(job.codeTitle || 'ACTIVITY PROPERTIES & PAYLOAD SPEC (CONCEPTUAL)');
+    return `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head" style="background:${t.accent}">CONFIGURATION &amp; KEY PROPERTIES</div>
+          <div class="stack">
+            ${pts.slice(0, 4).map((pt, i) => `
+              <div class="row-item ${i === step ? 'row-active' : ''}">
+                <span class="num-pill">${i + 1}</span><span>${pt}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head" style="background:#0284c7">${codeHead}</div>
+          <div class="code-pane">${codeLines}</div>
+        </div>
+      </div>`;
+  }
+
+  if (vt === 'step_timeline') {
+    const tSteps = pts.slice(0, 4);
+    return `
+      <div class="card" style="padding:36px 40px;">
+        <div class="timeline-head">WORKFLOW SEQUENCE — ${safeTitle}</div>
+        <div class="timeline-track" style="grid-template-columns: repeat(${tSteps.length}, 1fr);">
+          ${tSteps.map((pt, i) => `
+            <div class="tl-step ${i <= step + 1 ? 'tl-active' : ''}">
+              <div class="tl-circle">${i + 1}</div>
+              <div class="tl-label">STAGE ${i + 1}</div>
+              <div class="tl-text">${pt}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="tl-note">${safeDesc || 'Each stage transitions cleanly once validation succeeds.'}</div>
+      </div>`;
+  }
+
+  if (vt === 'data_metrics_chart') {
+    const heights = [38 + step * 10, 56 + step * 8, 72 + step * 6, 86];
+    const labels = pts.slice(0, 4);
+    return `
+      <div class="card chart-wrap">
+        <div class="card-head" style="background:#059669">STAGE BREAKDOWN &amp; KEY INDICATORS (CONCEPTUAL SCALE)</div>
+        <div class="bars-grid" style="grid-template-columns: repeat(${labels.length}, 1fr);">
+          ${labels.map((lbl, i) => `
+            <div class="bar-col">
+              <div class="bar-track">
+                <div class="bar-fill ${i === step ? 'bar-hi' : ''}" style="height:${Math.min(96, heights[i] || 65)}%"></div>
+              </div>
+              <div class="bar-label">${lbl}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>`;
+  }
+
+  if (vt === 'demo_recording_pip') {
+    const hasRealDemo = Boolean(job.hasRealDemo);
+    const blueprint = Array.isArray(job.demoBlueprint) && job.demoBlueprint.length ? job.demoBlueprint : null;
+    return `
+      <div class="grid-demo">
+        <div class="card">
+          <div class="card-head" style="background:${t.accent}">WALKTHROUGH STEPS</div>
+          <div class="stack">
+            ${pts.slice(0, 4).map((pt, i) => `
+              <div class="row-item ${i === step ? 'row-active' : ''}">
+                <span class="num-pill">${i + 1}</span><span>${pt}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="card demo-slot">
+          <div class="card-head" style="background:${hasRealDemo ? '#059669' : '#334155'}">
+            ${hasRealDemo ? 'GENUINE RECORDING OVERLAY' : 'GUIDED BLUEPRINT — CONCEPTUAL ILLUSTRATION (RECORDING PENDING)'}
+          </div>
+          ${hasRealDemo
+            ? `<div class="demo-placeholder"><div>Genuine screen recording composited here via FFmpeg PiP</div></div>`
+            : blueprint
+              ? `<div class="blueprint-grid">
+                   ${blueprint.map((b, i) => `
+                     <div class="bp-card ${i <= step + 1 ? 'bp-active' : ''}">
+                       <div class="bp-kicker">${escapeHtml(b.label || `STEP ${i + 1}`)}</div>
+                       <div class="bp-title">${escapeHtml(b.title || '')}</div>
+                       <div class="bp-detail">${escapeHtml(b.detail || '')}</div>
+                     </div>
+                   `).join('')}
+                   <div class="bp-disclaimer">Conceptual blueprint only — native UiPath Orchestrator capture pending upload.</div>
+                 </div>`
+              : `<div class="demo-placeholder">
+                   <div class="demo-note-title">Conceptual walkthrough (capture pending)</div>
+                   <div class="demo-note-sub">${safeDesc || 'Upload a genuine UiPath Studio or Orchestrator recording to replace this blueprint.'}</div>
+                 </div>`}
+        </div>
+      </div>`;
+  }
+
+  if (vt === 'key_takeaways_outro' || vt === 'cinematic_outro') {
+    return `
+      <div class="outro-wrap">
+        <div class="card">
+          <div class="card-head" style="background:${t.accent}">KEY TAKEAWAYS</div>
+          <div class="stack">
+            ${pts.slice(0, 4).map((pt, i) => `
+              <div class="row-item ${i <= step + 1 ? 'row-active' : ''}">
+                <span class="num-pill ok-bg">✓</span><span>${pt}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="cta-box">
+          <div class="cta-kicker">UiPath Community AJIET</div>
+          <div class="cta-main">${safeTitle}</div>
+          <div class="cta-sub">Like, subscribe, and check the description for the official UiPath documentation links.</div>
+        </div>
+      </div>`;
+  }
+
+  // concept_diagram fallback
+  const spokes = pts.slice(0, 4);
+  return `
+    <div class="card concept-wrap">
+      <div class="card-head" style="background:${t.accent2}">CONCEPT MAP — ${safeTitle}</div>
+      <div class="concept-grid">
+        <div class="concept-hub">${hubLabel}</div>
+        <div class="concept-spokes">
+          ${spokes.map((pt, i) => `
+            <div class="spoke-card ${i === step || (step >= 2 && i >= spokes.length - 2) ? 'node-hi' : ''}">
+              <div class="node-kicker">KEY CONCEPT ${i + 1}</div>
+              <div class="node-body">${pt}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+function buildSceneHtml(job, phase = 0) {
   const {
     width = 1920,
     height = 1080,
     sceneIndex = 0,
     totalScenes = 6,
-    activeStep = 0,
-    topic = 'UiPath Studio Automation',
-    chapter = 'Chapter 1',
-    title = 'Automation Walkthrough',
-    visualType = 'studio_ide_walkthrough',
-    points = []
+    chapter = 'Section 1',
+    title = 'Technical Walkthrough',
+    visualType = 'concept_diagram',
+    visualStyle = 'autonomia_dark',
+    illustrationLabel = 'CONCEPTUAL ILLUSTRATION',
   } = job;
 
-  const p0 = escapeHtml(points[0] || `Initialize ${topic} scope`);
-  const p1 = escapeHtml(points[1] || 'Configure modern unified selectors');
-  const p2 = escapeHtml(points[2] || 'Validate data schema and queues');
-  const p3 = escapeHtml(points[3] || 'Publish verified package to Orchestrator');
-  const safeTopic = escapeHtml(topic);
-  const safeChapter = escapeHtml(chapter);
-  const safeTitle = escapeHtml(title);
+  const t = STYLE_THEMES[visualStyle] || STYLE_THEMES.autonomia_dark;
+  const vt = LEGACY_MAP[visualType] || visualType || 'concept_diagram';
   const progressPct = Math.round(((sceneIndex + 1) / Math.max(1, totalScenes)) * 100);
-
-  let bodyContent = '';
-
-  if (visualType === 'challenge_comparison') {
-    bodyContent = `
-      <div class="grid-2">
-        <div class="glass-card ${activeStep === 0 ? 'glow-rose' : 'dimmed'}">
-          <div class="card-header bg-rose">MANUAL LEGACY PROCESS</div>
-          <div class="card-body list-stack">
-            <div class="list-item rose-item"><span class="dot rose"></span>Slow manual handling for <strong>${safeTopic}</strong></div>
-            <div class="list-item rose-item"><span class="dot rose"></span>12% human error rate in repetitive data entry</div>
-            <div class="list-item rose-item"><span class="dot rose"></span>Severe backlog accumulation during peak load</div>
-            <div class="list-item rose-item"><span class="dot rose"></span>Zero structured audit trail or SLA telemetry</div>
-          </div>
-        </div>
-        <div class="glass-card ${activeStep >= 1 ? 'glow-emerald' : ''}">
-          <div class="card-header bg-emerald">AUTONOMIA UIPATH PIPELINE</div>
-          <div class="card-body list-stack">
-            ${[p0, p1, p2, p3].map((pt, i) => `
-              <div class="list-item emerald-item ${activeStep >= 1 && i === Math.min(activeStep, 3) ? 'active-row' : ''}">
-                <span class="badge-step">${i + 1}</span>
-                <span>${pt}</span>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      </div>
-      <div class="pipeline-bar ${activeStep === 2 ? 'glow-cyan' : ''}">
-        <span class="mono cyan">PIPELINE [${safeTopic}]:</span>
-        <span class="pipe-node ${activeStep === 0 ? 'pipe-active' : ''}">Trigger</span>
-        <span class="arrow">→</span>
-        <span class="pipe-node ${activeStep === 1 ? 'pipe-active' : ''}">Extract &amp; Validate</span>
-        <span class="arrow">→</span>
-        <span class="pipe-node ${activeStep === 2 ? 'pipe-active' : ''}">Automate &amp; Report</span>
-      </div>
-    `;
-  } else if (visualType === 'studio_ide_walkthrough') {
-    const nodes = [p0, p1, p2];
-    bodyContent = `
-      <div class="ide-shell">
-        <div class="ide-ribbon">
-          <span class="ide-logo">UiPath Studio</span>
-          <span class="ide-tab active">Design</span>
-          <span class="ide-tab">Debug</span>
-          <span class="ide-tab">Manage Packages</span>
-          <span class="ide-tab">UI Explorer</span>
-          <span class="ide-tab">Data Manager</span>
-        </div>
-        <div class="ide-columns">
-          <div class="ide-sidebar">
-            <div class="panel-title">ACTIVITIES</div>
-            <div class="tree-group">▼ Modern UI Automation</div>
-            <div class="tree-item">[+] Use App / Browser</div>
-            <div class="tree-item">[+] Click / Type Into</div>
-            <div class="tree-item">[+] Table Extraction</div>
-            <div class="tree-group">▼ System &amp; Workflow</div>
-            <div class="tree-item">[+] Try Catch Handler</div>
-            <div class="tree-item">[+] Add Queue Item</div>
-            <div class="tree-item">[+] Log Message</div>
-          </div>
-          <div class="ide-canvas">
-            <div class="panel-title">Main.xaml — ${safeTitle}</div>
-            <div class="sequence-box">
-              <div class="seq-header">Sequence: ${safeTopic}</div>
-              <div class="seq-nodes">
-                ${nodes.map((n, i) => `
-                  <div class="seq-node ${activeStep === i ? 'node-active' : ''}">
-                    <div class="node-badge">${activeStep === i ? 'ACTIVE' : `STEP ${i + 1}`}</div>
-                    <div class="node-title">${n}</div>
-                    <div class="node-sub">InputMode: Modern • Fuzzy Selector Enabled</div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-          <div class="ide-props">
-            <div class="panel-title">PROPERTIES</div>
-            <div class="prop-row"><span>ActiveNode</span><strong class="emerald">Step ${activeStep + 1}</strong></div>
-            <div class="prop-row"><span>InputMode</span><strong>Modern</strong></div>
-            <div class="prop-row"><span>SimulateType</span><strong>True</strong></div>
-            <div class="prop-row"><span>VerifyExecution</span><strong>True</strong></div>
-            <div class="prop-row"><span>FuzzyAccuracy</span><strong>0.85</strong></div>
-            <div class="prop-row"><span>TimeoutMS</span><strong>30000</strong></div>
-          </div>
-        </div>
-      </div>
-    `;
-  } else if (visualType === 'workflow_sequence_builder') {
-    const steps = [p0, p1, p2, p3];
-    bodyContent = `
-      <div class="grid-workflow">
-        <div class="glass-card">
-          <div class="card-header bg-orange">WORKFLOW SEQUENCE DESIGNER</div>
-          <div class="card-body wf-stack">
-            ${steps.map((st, i) => `
-              <div class="wf-node ${i === activeStep || (activeStep === 2 && i === 3) ? 'wf-active' : ''}">
-                <div class="wf-num">${i + 1}</div>
-                <div>
-                  <div class="wf-title">${st}</div>
-                  <div class="wf-sub">${i === activeStep ? 'Executing &amp; validating selector...' : 'Ready in sequence'}</div>
-                </div>
-              </div>
-              ${i < 3 ? '<div class="wf-connector">↓</div>' : ''}
-            `).join('')}
-          </div>
-        </div>
-        <div class="glass-card">
-          <div class="card-header bg-cyan">UI EXPLORER &amp; SELECTOR TUNING</div>
-          <div class="card-body">
-            <div class="code-block">
-              <div><span class="c-pink">&lt;workflow</span> <span class="c-cyan">topic</span>=<span class="c-amber">"${safeTopic}"</span> <span class="c-pink">/&gt;</span></div>
-              <div><span class="c-pink">&lt;webctrl</span> <span class="c-cyan">step</span>=<span class="c-amber">"${activeStep + 1}"</span> <span class="c-cyan">state</span>=<span class="c-emerald">"verified"</span> <span class="c-pink">/&gt;</span></div>
-              <div><span class="c-pink">&lt;fuzzySelector</span> <span class="c-cyan">confidence</span>=<span class="c-emerald">"0.94"</span> <span class="c-pink">/&gt;</span></div>
-            </div>
-            <div class="checks-list">
-              <div class="check-row"><span class="ok">OK</span> Strict Native &amp; Web Selector</div>
-              <div class="check-row"><span class="ok">OK</span> Fuzzy Element Match (0.85+)</div>
-              <div class="check-row"><span class="ok">OK</span> Computer Vision Anchor Fallback</div>
-              <div class="check-row"><span class="ok">OK</span> Try-Catch Retry Scope Active</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-  } else if (visualType === 'variables_data_manager') {
-    bodyContent = `
-      <div class="stack-2">
-        <div class="glass-card">
-          <div class="card-header bg-slate">DATA MANAGER &amp; ARGUMENTS — ${safeTopic}</div>
-          <div class="card-body">
-            <table class="data-table">
-              <thead><tr><th>VARIABLE</th><th>TYPE</th><th>SCOPE</th><th>VALUE</th></tr></thead>
-              <tbody>
-                <tr class="${activeStep === 0 ? 'tr-active' : ''}"><td class="cyan mono">dt_PipelineRecords</td><td class="amber mono">DataTable</td><td>Main Sequence</td><td class="emerald">Loaded</td></tr>
-                <tr class="${activeStep === 1 ? 'tr-active' : ''}"><td class="cyan mono">in_WorkflowTopic</td><td class="amber mono">String</td><td>Process Scope</td><td>"${safeTopic.slice(0, 26)}"</td></tr>
-                <tr class="${activeStep === 2 ? 'tr-active' : ''}"><td class="cyan mono">out_ValidationPass</td><td class="amber mono">Boolean</td><td>Process Scope</td><td class="emerald">True</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="glass-card">
-          <div class="card-header bg-emerald">ORCHESTRATOR QUEUE TELEMETRY</div>
-          <div class="card-body">
-            <table class="data-table">
-              <thead><tr><th>ITEM ID</th><th>WORKFLOW STAGE</th><th>CONFIDENCE</th><th>STATUS</th></tr></thead>
-              <tbody>
-                ${[p0, p1, p2, p3].map((pt, i) => `
-                  <tr>
-                    <td class="mono">TXN-${101 + i}</td>
-                    <td>${pt}</td>
-                    <td class="emerald mono">99.8%</td>
-                    <td><span class="pill ${i <= activeStep ? 'pill-green' : 'pill-blue'}">${i <= activeStep ? 'COMPLETED' : 'QUEUED'}</span></td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    `;
-  } else if (visualType === 'live_execution_console') {
-    const logs = [
-      { tag: '[INF 00:01]', msg: `Initialized robot runtime for: ${safeTopic}`, cls: 'cyan' },
-      { tag: '[INF 00:02]', msg: `Stage 1: ${p0}`, cls: 'emerald' },
-      { tag: '[INF 00:03]', msg: `Stage 2: ${p1}`, cls: 'amber' },
-      { tag: '[INF 00:04]', msg: `Stage 3: ${p2}`, cls: 'cyan' },
-      { tag: '[INF 00:05]', msg: `Stage 4: ${p3}`, cls: 'emerald' },
-      { tag: '[OK  00:06]', msg: 'Orchestrator queue dispatch & telemetry verified (0 errors).', cls: 'purple' }
-    ];
-    const visible = 3 + activeStep * 2;
-    bodyContent = `
-      <div class="glass-card terminal-card">
-        <div class="card-header bg-dark flex-between">
-          <span>UIPATH ROBOT EXECUTION CONSOLE // LIVE STREAM</span>
-          <span class="pill pill-green">ROBOT ACTIVE (0 ERRORS)</span>
-        </div>
-        <div class="card-body terminal-body">
-          ${logs.slice(0, visible).map((l, idx) => `
-            <div class="log-line ${idx === visible - 1 ? 'log-latest' : ''}">
-              <span class="mono ${l.cls}">${l.tag}</span>
-              <span class="mono">${l.msg}</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
-  } else {
-    bodyContent = `
-      <div class="grid-2">
-        <div class="glass-card ${activeStep === 0 ? 'glow-cyan' : ''}">
-          <div class="card-header bg-cyan">ORCHESTRATOR PACKAGE PUBLISHED</div>
-          <div class="card-body list-stack">
-            <div class="list-item"><strong class="cyan">Topic:</strong> ${safeTopic}</div>
-            <div class="list-item"><strong class="cyan">Runtime:</strong> Unattended Robot Fleet</div>
-            <div class="list-item"><strong class="emerald">Status:</strong> QA Passed &amp; CEO Approved</div>
-          </div>
-        </div>
-        <div class="glass-card ${activeStep === 1 ? 'glow-amber' : ''}">
-          <div class="card-header bg-amber">3 GOLDEN RULES</div>
-          <div class="card-body list-stack">
-            <div class="list-item">1. ${p0}</div>
-            <div class="list-item">2. ${p1}</div>
-            <div class="list-item">3. ${p2}</div>
-          </div>
-        </div>
-      </div>
-      <div class="cta-banner ${activeStep === 2 ? 'glow-orange' : ''}">
-        <div class="cta-title">UIPATH COMMUNITY AJIET // AUTONOMIA MEDIA</div>
-        <div class="cta-sub">Complete workflow assets, subtitles &amp; chapters available in the Media Vault.</div>
-      </div>
-    `;
-  }
+  const bodyHtml = buildBody(vt, job, t, phase);
 
   return `<!DOCTYPE html>
 <html>
@@ -253,257 +349,138 @@ function buildSceneHtml(job) {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    width: ${width}px;
-    height: ${height}px;
-    background: radial-gradient(circle at 50% 42%, #162038 0%, #0b101d 55%, #060911 100%);
-    color: #f1f5f9;
-    font-family: 'Ubuntu', 'Inter', -apple-system, sans-serif;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
+    width: ${width}px; height: ${height}px; overflow: hidden;
+    font-family: 'Ubuntu', 'Liberation Sans', sans-serif;
+    background: ${t.bg}; color: ${t.text};
+    display: flex; flex-direction: column;
   }
-  .mono { font-family: 'Ubuntu Mono', 'JetBrains Mono', monospace; }
-  .cyan { color: #38bdf8; }
-  .emerald { color: #34d399; }
-  .amber { color: #fbbf24; }
-  .purple { color: #c084fc; }
   .topbar {
-    height: 76px;
-    background: linear-gradient(90deg, #ea580c 0%, #f97316 100%);
-    padding: 0 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    box-shadow: 0 8px 30px rgba(249, 115, 22, 0.25);
+    height: 64px; background: ${t.topbarBg};
+    border-bottom: 1px solid #1e293b;
+    padding: 0 48px; display: flex; align-items: center; justify-content: space-between;
+    color: #e2e8f0;
   }
-  .brand { font-size: 28px; font-weight: 700; letter-spacing: 0.4px; color: #fff; }
+  .brand { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; display: flex; align-items: center; gap: 10px; }
+  .brand::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: ${t.accent}; display: inline-block; }
+  .top-right { display: flex; align-items: center; gap: 12px; }
+  .badge {
+    padding: 5px 13px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.7px;
+    color: #cbd5e1; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155;
+  }
   .chapter-pill {
-    padding: 10px 22px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    font-size: 20px;
-    font-weight: 600;
-    color: #fff;
+    padding: 6px 16px; border-radius: 999px; font-size: 15px; font-weight: 600;
+    color: #f8fafc; background: rgba(30, 41, 59, 0.75); border: 1px solid #334155;
   }
   .topic-bar {
-    margin: 26px 48px 18px;
-    padding: 18px 28px;
-    border-radius: 16px;
-    background: rgba(15, 23, 42, 0.78);
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    font-size: 32px;
-    font-weight: 700;
-    color: #38bdf8;
-    letter-spacing: 0.5px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    padding: 16px 48px 10px; font-size: 32px; font-weight: 700; color: ${t.accent2};
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .stage {
-    flex: 1;
-    padding: 0 48px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 20px;
+  .stage { flex: 1; padding: 10px 48px 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+  .svg-stage { width: 100%; display: flex; align-items: center; justify-content: center; }
+  .svg-stage svg { max-width: 100%; height: auto; }
+  .card {
+    background: ${t.cardBg}; border: 2px solid ${t.cardBorder}; border-radius: 18px;
+    overflow: hidden; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
   }
+  .card-head { padding: 14px 24px; font-size: 18px; font-weight: 700; letter-spacing: 0.8px; color: #fff; }
+  .stack { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .row-item {
+    display: flex; align-items: center; gap: 14px; font-size: 22px; line-height: 1.35;
+    padding: 12px 16px; border-radius: 12px; border: 1px solid ${t.cardBorder};
+    background: rgba(128, 128, 128, 0.06);
+  }
+  .row-active { border-color: ${t.accent3}; background: rgba(16, 185, 129, 0.14); }
+  .num-pill {
+    min-width: 34px; height: 34px; border-radius: 10px; background: ${t.accent}; color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px;
+  }
+  .ok-bg { background: #059669; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .red { background: #f43f5e; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-  .grid-workflow { display: grid; grid-template-columns: 1.25fr 1fr; gap: 28px; }
-  .stack-2 { display: flex; flex-direction: column; gap: 20px; }
-  .glass-card {
-    background: rgba(15, 23, 42, 0.82);
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 18px;
-    overflow: hidden;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-  }
-  .dimmed { opacity: 0.78; }
-  .glow-rose { border-color: #f43f5e; box-shadow: 0 0 32px rgba(244, 63, 94, 0.25); }
-  .glow-emerald { border-color: #10b981; box-shadow: 0 0 32px rgba(16, 185, 129, 0.25); }
-  .glow-cyan { border-color: #38bdf8; box-shadow: 0 0 32px rgba(56, 189, 248, 0.28); }
-  .glow-amber { border-color: #f59e0b; box-shadow: 0 0 32px rgba(245, 158, 11, 0.28); }
-  .glow-orange { border-color: #f97316; box-shadow: 0 0 32px rgba(249, 115, 22, 0.3); }
-  .card-header {
-    padding: 16px 24px;
-    font-size: 21px;
-    font-weight: 700;
-    color: #fff;
-    letter-spacing: 0.5px;
-  }
-  .flex-between { display: flex; align-items: center; justify-content: space-between; }
-  .bg-rose { background: linear-gradient(90deg, #be123c, #e11d48); }
-  .bg-emerald { background: linear-gradient(90deg, #047857, #10b981); }
-  .bg-orange { background: linear-gradient(90deg, #c2410c, #f97316); }
-  .bg-cyan { background: linear-gradient(90deg, #0369a1, #0284c7); }
-  .bg-amber { background: linear-gradient(90deg, #b45309, #d97706); }
-  .bg-slate { background: #1e293b; }
-  .bg-dark { background: #0f172a; border-bottom: 1px solid #1e293b; }
-  .card-body { padding: 24px; }
-  .list-stack { display: flex; flex-direction: column; gap: 16px; }
-  .list-item {
-    display: flex; align-items: center; gap: 14px;
-    font-size: 22px; line-height: 1.4; padding: 12px 16px;
-    border-radius: 12px; background: rgba(30, 41, 59, 0.55);
-  }
-  .active-row {
-    background: rgba(16, 185, 129, 0.18);
-    border: 1px solid rgba(52, 211, 153, 0.6);
-    color: #fff;
-  }
-  .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-  .dot.rose { background: #fb7185; }
-  .badge-step {
-    width: 32px; height: 32px; border-radius: 50%;
-    background: #10b981; color: #022c22; font-weight: 700;
-    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .pipeline-bar {
-    padding: 18px 28px;
-    border-radius: 14px;
-    background: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(56, 189, 248, 0.3);
-    display: flex; align-items: center; gap: 18px; font-size: 22px;
-  }
-  .pipe-node {
-    padding: 8px 18px; border-radius: 10px;
-    background: #1e293b; border: 1px solid #334155; color: #cbd5e1;
-  }
-  .pipe-active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 700; }
-  .arrow { color: #38bdf8; font-weight: 700; }
-  .ide-shell {
-    background: #0f172a; border: 1px solid #334155; border-radius: 18px;
-    overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  }
-  .ide-ribbon {
-    display: flex; align-items: center; gap: 22px; padding: 14px 24px;
-    background: #1e293b; border-bottom: 1px solid #334155; font-size: 19px;
-  }
-  .ide-logo { font-weight: 700; color: #f97316; margin-right: 12px; }
-  .ide-tab { color: #94a3b8; padding: 6px 12px; border-radius: 8px; }
-  .ide-tab.active { background: rgba(249, 115, 22, 0.2); color: #fb923c; font-weight: 700; }
-  .ide-columns { display: grid; grid-template-columns: 360px 1fr 340px; height: 500px; }
-  .ide-sidebar, .ide-props { background: #0b1120; padding: 18px; border-right: 1px solid #1e293b; }
-  .ide-props { border-right: none; border-left: 1px solid #1e293b; }
-  .ide-canvas { padding: 18px 24px; background: #111827; }
-  .panel-title { font-size: 16px; font-weight: 700; color: #38bdf8; margin-bottom: 14px; letter-spacing: 0.8px; }
-  .tree-group { font-size: 18px; color: #38bdf8; font-weight: 700; margin: 14px 0 8px; }
-  .tree-item { font-size: 17px; color: #cbd5e1; padding: 6px 10px; border-radius: 6px; }
-  .sequence-box {
-    border: 2px solid #f97316; border-radius: 14px; background: #0f172a; overflow: hidden;
-  }
-  .seq-header { background: #ea580c; color: #fff; padding: 10px 18px; font-size: 19px; font-weight: 700; }
-  .seq-nodes { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-  .seq-node {
-    padding: 14px 18px; border-radius: 12px; background: #1e293b;
-    border: 1px solid #334155;
-  }
-  .node-active {
-    background: rgba(16, 185, 129, 0.16); border: 2px solid #34d399;
-    box-shadow: 0 0 24px rgba(16, 185, 129, 0.25);
-  }
-  .node-badge { font-size: 13px; font-weight: 700; color: #38bdf8; margin-bottom: 4px; }
-  .node-title { font-size: 20px; font-weight: 700; color: #f8fafc; }
-  .node-sub { font-size: 15px; color: #94a3b8; margin-top: 4px; }
-  .prop-row {
-    display: flex; justify-content: space-between; padding: 10px 0;
-    border-bottom: 1px solid #1e293b; font-size: 17px; color: #cbd5e1;
-  }
-  .wf-stack { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-  .wf-node {
-    display: flex; align-items: center; gap: 16px; padding: 14px 18px;
-    border-radius: 12px; background: #1e293b; border: 1px solid #334155;
-  }
-  .wf-active { background: rgba(56, 189, 248, 0.16); border: 2px solid #38bdf8; }
-  .wf-num {
-    width: 34px; height: 34px; border-radius: 50%; background: #f97316; color: #fff;
-    font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .wf-title { font-size: 20px; font-weight: 700; color: #fff; }
-  .wf-sub { font-size: 15px; color: #94a3b8; }
-  .wf-connector { text-align: center; color: #64748b; font-size: 18px; font-weight: 700; }
-  .code-block {
-    background: #060911; border: 1px solid #1e293b; border-radius: 12px;
-    padding: 18px; font-family: 'Ubuntu Mono', monospace; font-size: 19px;
-    line-height: 1.7; margin-bottom: 20px;
-  }
-  .c-pink { color: #fb7185; }
-  .c-cyan { color: #38bdf8; }
-  .c-amber { color: #fbbf24; }
-  .c-emerald { color: #34d399; }
-  .checks-list { display: flex; flex-direction: column; gap: 12px; font-size: 19px; }
-  .check-row { display: flex; align-items: center; gap: 12px; }
-  .ok {
-    padding: 2px 10px; border-radius: 6px; background: rgba(16, 185, 129, 0.2);
-    color: #34d399; font-weight: 700; font-size: 14px;
-  }
-  .data-table { width: 100%; border-collapse: collapse; font-size: 19px; }
-  .data-table th {
-    text-align: left; padding: 10px 14px; background: #1e293b; color: #cbd5e1; font-size: 16px;
-  }
-  .data-table td { padding: 11px 14px; border-bottom: 1px solid #1e293b; }
-  .tr-active { background: rgba(56, 189, 248, 0.14); }
-  .pill { padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 700; }
-  .pill-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); }
-  .pill-blue { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
-  .terminal-card { min-height: 490px; }
-  .terminal-body { display: flex; flex-direction: column; gap: 16px; padding: 28px; }
-  .log-line { display: flex; gap: 18px; font-size: 21px; padding: 10px 14px; border-radius: 10px; background: rgba(15, 23, 42, 0.6); }
-  .log-latest { background: rgba(16, 185, 129, 0.14); border-left: 4px solid #34d399; }
-  .cta-banner {
-    padding: 24px 32px; border-radius: 16px;
-    background: linear-gradient(90deg, rgba(234, 88, 12, 0.25), rgba(15, 23, 42, 0.9));
-    border: 1px solid rgba(249, 115, 22, 0.5);
-  }
-  .cta-title { font-size: 24px; font-weight: 700; color: #fb923c; margin-bottom: 6px; }
-  .cta-sub { font-size: 20px; color: #e2e8f0; }
+  .grid-demo { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 28px; }
+  .hero-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 36px; align-items: center; }
+  .eyebrow { font-size: 16px; font-weight: 700; letter-spacing: 1.5px; color: ${t.accent}; margin-bottom: 14px; }
+  .hero-title { font-size: 56px; font-weight: 700; line-height: 1.12; margin-bottom: 18px; }
+  .hero-sub { font-size: 24px; color: ${t.muted}; line-height: 1.45; margin-bottom: 24px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .hero-chip { padding: 10px 16px; border-radius: 12px; border: 1px solid ${t.cardBorder}; font-size: 17px; background: ${t.cardBg}; }
+  .chip-hi { border-color: ${t.accent}; color: ${t.accent}; font-weight: 700; }
+  .glow-err { border-color: #f43f5e; }
+  .glow-ok { border-color: #10b981; }
+  .arch-wrap { padding-bottom: 18px; }
+  .arch-row { display: flex; align-items: stretch; justify-content: space-between; gap: 14px; padding: 34px 28px 20px; }
+  .arch-node { flex: 1; padding: 22px; border-radius: 14px; border: 2px solid ${t.cardBorder}; background: rgba(128,128,128,0.06); }
+  .node-hi { border-color: ${t.accent}; box-shadow: 0 0 28px rgba(250, 70, 22, 0.25); }
+  .node-kicker { font-size: 13px; font-weight: 700; letter-spacing: 1px; color: ${t.accent}; margin-bottom: 10px; }
+  .node-body { font-size: 21px; font-weight: 700; line-height: 1.35; }
+  .arch-arrow { align-self: center; font-size: 32px; color: ${t.accent2}; font-weight: 700; }
+  .arch-footer { padding: 0 28px; font-size: 19px; color: ${t.muted}; }
+  .code-pane { background: ${t.codeBg}; color: #e2e8f0; padding: 22px 24px; font-family: 'Ubuntu Mono', monospace; font-size: 19px; line-height: 1.62; min-height: 360px; white-space: pre-wrap; }
+  .code-hi { background: rgba(250, 70, 22, 0.20); border-left: 4px solid ${t.accent}; padding-left: 10px; margin-left: -10px; color: #ffffff; }
+  .ck { color: #fb7185; } .ca { color: #38bdf8; } .cs { color: #fbbf24; }
+  .blueprint-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 24px; flex: 1; align-content: center; }
+  .bp-card { padding: 20px; border-radius: 14px; border: 2px solid ${t.cardBorder}; background: rgba(15, 23, 42, 0.72); }
+  .bp-active { border-color: ${t.accent2}; background: rgba(56, 189, 248, 0.12); }
+  .bp-kicker { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: ${t.accent}; margin-bottom: 6px; }
+  .bp-title { font-size: 21px; font-weight: 700; color: ${t.text}; margin-bottom: 6px; }
+  .bp-detail { font-size: 16px; color: ${t.muted}; line-height: 1.4; }
+  .bp-disclaimer { grid-column: 1 / -1; text-align: center; font-size: 15px; color: #fbbf24; padding-top: 4px; font-weight: 700; }
+  .timeline-head { font-size: 24px; font-weight: 700; color: ${t.accent}; margin-bottom: 32px; }
+  .timeline-track { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+  .tl-step { padding: 28px 22px; border-radius: 14px; border: 2px solid ${t.cardBorder}; opacity: 0.72; min-height: 250px; }
+  .tl-active { opacity: 1; border-color: ${t.accent3}; background: rgba(16, 185, 129, 0.10); }
+  .tl-circle { width: 48px; height: 48px; border-radius: 50%; background: ${t.accent}; color: #fff; font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+  .tl-label { font-size: 13px; font-weight: 700; color: ${t.muted}; letter-spacing: 1px; margin-bottom: 8px; }
+  .tl-text { font-size: 22px; font-weight: 700; line-height: 1.38; }
+  .tl-note { margin-top: 28px; font-size: 20px; color: ${t.muted}; }
+  .chart-wrap { padding-bottom: 24px; }
+  .bars-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; padding: 34px 36px 10px; height: 390px; align-items: end; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 12px; }
+  .bar-track { width: 100%; height: 280px; display: flex; align-items: flex-end; justify-content: center; }
+  .bar-fill { width: 62%; border-radius: 12px 12px 4px 4px; background: ${t.accent2}; opacity: 0.72; }
+  .bar-hi { background: ${t.accent}; opacity: 1; }
+  .bar-label { font-size: 17px; font-weight: 700; text-align: center; line-height: 1.3; }
+  .demo-slot { display: flex; flex-direction: column; }
+  .demo-placeholder { flex: 1; min-height: 410px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; text-align: center; color: ${t.muted}; }
+  .demo-note-title { font-size: 26px; font-weight: 700; color: ${t.text}; margin-bottom: 12px; }
+  .demo-note-sub { font-size: 20px; max-width: 680px; line-height: 1.5; }
+  .concept-grid { display: grid; grid-template-columns: 0.72fr 1.28fr; gap: 28px; padding: 48px 34px; align-items: center; min-height: 420px; }
+  .concept-hub { padding: 48px 28px; border-radius: 22px; background: linear-gradient(135deg, ${t.accent}, #c2410c); color: #fff; font-size: 32px; font-weight: 700; text-align: center; line-height: 1.25; box-shadow: 0 12px 32px rgba(250, 70, 22, 0.25); }
+  .concept-spokes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .spoke-card { padding: 26px 22px; border-radius: 14px; border: 2px solid ${t.cardBorder}; min-height: 145px; display: flex; flex-direction: column; justify-content: center; }
+  .outro-wrap { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 28px; align-items: stretch; }
+  .cta-box { background: linear-gradient(135deg, ${t.accent}, #9a3412); color: #fff; border-radius: 18px; padding: 36px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  .cta-kicker { font-size: 16px; font-weight: 700; letter-spacing: 1.4px; opacity: 0.9; }
+  .cta-main { font-size: 36px; font-weight: 700; line-height: 1.18; }
+  .cta-sub { font-size: 20px; line-height: 1.45; opacity: 0.92; }
   .caption-dock {
-    height: 210px;
-    margin: 18px 48px 0;
-    padding: 18px 28px;
-    border-radius: 16px 16px 0 0;
-    background: rgba(8, 12, 20, 0.88);
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    border-bottom: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    height: 196px; margin: 12px 48px 0; padding: 16px 26px;
+    border-radius: 16px 16px 0 0; background: ${t.dockBg};
+    border: 1px solid rgba(148, 163, 184, 0.2); border-bottom: none;
+    color: #94a3b8; font-size: 15px; font-weight: 700; letter-spacing: 1px;
   }
-  .caption-meta { font-size: 16px; font-weight: 700; color: #64748b; letter-spacing: 1px; }
   .footer {
-    height: 46px;
-    background: #060911;
-    padding: 0 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 16px;
-    color: #94a3b8;
+    height: 50px; background: ${t.footerBg}; color: #94a3b8;
+    padding: 0 48px 10px; display: flex; align-items: center; justify-content: space-between; font-size: 15px;
   }
-  .progress-track {
-    width: 65%;
-    height: 8px;
-    background: #1e293b;
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .progress-fill {
-    width: ${progressPct}%;
-    height: 100%;
-    background: linear-gradient(90deg, #ea580c, #fbbf24);
-  }
+  .progress-track { width: 65%; height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+  .progress-fill { width: ${progressPct}%; height: 100%; background: linear-gradient(90deg, ${t.accent}, #fbbf24); }
 </style>
 </head>
 <body>
   <div class="topbar">
-    <div class="brand">UiPath Community AJIET | Autonomia Production Studio</div>
-    <div class="chapter-pill">${safeChapter}</div>
+    <div class="brand">UiPath Community AJIET</div>
+    <div class="top-right">
+      <div class="badge">${escapeHtml(illustrationLabel)}</div>
+      <div class="chapter-pill">${escapeHtml(chapter)}</div>
+    </div>
   </div>
-  <div class="topic-bar">TOPIC: ${safeTitle}</div>
-  <div class="stage">${bodyContent}</div>
-  <div class="caption-dock">
-    <div class="caption-meta">SCENE ${sceneIndex + 1} OF ${totalScenes} • LIVE NARRATION CAPTIONS</div>
-  </div>
+  <div class="topic-bar">${escapeHtml(title)}</div>
+  <div class="stage">${bodyHtml}</div>
+  <div class="caption-dock">SCENE ${sceneIndex + 1} OF ${totalScenes} • LIVE NARRATION CAPTIONS</div>
   <div class="footer">
-    <span>Autonomia Masterclass • 1080p Studio Render</span>
+    <span>UiPath Community AJIET • 1080p HD</span>
     <div class="progress-track"><div class="progress-fill"></div></div>
   </div>
 </body>
@@ -521,96 +498,51 @@ async function runFrames(jobs) {
     if (job.width && job.height) {
       await page.setViewportSize({ width: job.width, height: job.height });
     }
-    const html = buildSceneHtml(job);
-    await page.setContent(html, { waitUntil: 'load' });
+    const phase = typeof job.phase === 'number' ? job.phase : (Number(job.activeStep || 0) * 0.35);
+    await page.setContent(buildSceneHtml(job, phase), { waitUntil: 'load' });
     await page.screenshot({ path: job.outputPath, fullPage: false });
   }
   await browser.close();
 }
 
-async function runDemoRecording(demoJob) {
-  const { outputDir, topic = 'UiPath Studio Automation', width = 1280, height = 720 } = demoJob;
+/**
+ * Deterministic continuous frame-sequence renderer for smooth SVG/CSS animation loops.
+ * Generates `frameCount` frames (PNG) inside `outputDir` with monotonically advancing `phase`
+ * and narration-cue `activeStep` progression.
+ */
+async function runContinuous(cfg) {
+  const { job, outputDir, frameCount = 60, fps = 15, imageFormat = 'jpeg' } = cfg;
   fs.mkdirSync(outputDir, { recursive: true });
   const browser = await chromium.launch({
     executablePath: '/usr/bin/google-chrome',
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox']
   });
-  const context = await browser.newContext({
-    viewport: { width, height },
-    recordVideo: { dir: outputDir, size: { width, height } }
-  });
-  const page = await context.newPage();
+  const width = job.width || 1920;
+  const height = job.height || 1080;
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const ext = imageFormat === 'png' ? 'png' : 'jpg';
+  const total = Math.max(2, Number(frameCount));
+  const cueBreaks = Array.isArray(job.cuePhases) && job.cuePhases.length ? job.cuePhases : [0.0, 0.25, 0.5, 0.75];
 
-  const safeTopic = escapeHtml(topic);
-  await page.setContent(`<!DOCTYPE html><html><head><style>
-    body { margin:0; background:#080c14; color:#f1f5f9; font-family:Ubuntu,sans-serif; padding:40px; }
-    .card { background:#0f172a; border:1px solid #334155; border-radius:16px; padding:28px; max-width:920px; margin:0 auto; }
-    h1 { color:#38bdf8; font-size:26px; margin:0 0 18px; }
-    .row { display:flex; gap:14px; margin-bottom:20px; }
-    input { flex:1; padding:12px 16px; border-radius:10px; border:1px solid #475569; background:#020617; color:#fff; font-size:16px; }
-    button { padding:12px 24px; border-radius:10px; border:none; background:#f97316; color:#fff; font-weight:700; font-size:16px; cursor:pointer; }
-    table { width:100%; border-collapse:collapse; margin-top:14px; }
-    th, td { padding:10px 14px; border-bottom:1px solid #1e293b; text-align:left; font-size:15px; }
-    th { background:#1e293b; color:#94a3b8; }
-    .ok { color:#34d399; font-weight:700; }
-    #cursor { position:fixed; width:18px; height:18px; border-radius:50%; background:rgba(249,115,22,0.85); border:2px solid #fff; pointer-events:none; transition:all 0.35s ease; left:40px; top:40px; }
-  </style></head><body>
-    <div id="cursor"></div>
-    <div class="card">
-      <h1>Autonomia Live Automation Portal — ${safeTopic}</h1>
-      <div class="row">
-        <input id="topicInput" placeholder="Enter automation target..." />
-        <button id="runBtn" onclick="runBot()">Run Robot</button>
-      </div>
-      <div id="status" style="color:#94a3b8;font-size:15px;">Status: Waiting for trigger...</div>
-      <table id="tbl"><thead><tr><th>Record</th><th>Stage</th><th>Confidence</th><th>Result</th></tr></thead><tbody></tbody></table>
-    </div>
-    <script>
-      window.moveCursor = (sel) => {
-        const el = document.querySelector(sel);
-        if (!el) return;
-        const r = el.getBoundingClientRect();
-        const c = document.getElementById('cursor');
-        c.style.left = (r.left + r.width/2) + 'px';
-        c.style.top = (r.top + r.height/2) + 'px';
-      };
-      window.runBot = () => {
-        document.getElementById('status').innerText = 'Status: Robot executing workflow...';
-        const tbody = document.querySelector('#tbl tbody');
-        const rows = [
-          ['TXN-201', 'Initialize & Attach Target', '99.9%', 'VERIFIED'],
-          ['TXN-202', 'Extract Structured Fields', '99.7%', 'VERIFIED'],
-          ['TXN-203', 'Push to Orchestrator Queue', '100.0%', 'COMPLETED']
-        ];
-        rows.forEach((r, i) => {
-          setTimeout(() => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = '<td>'+r[0]+'</td><td>'+r[1]+'</td><td class="ok">'+r[2]+'</td><td class="ok">'+r[3]+'</td>';
-            tbody.appendChild(tr);
-            if (i === rows.length - 1) {
-              document.getElementById('status').innerText = 'Status: Completed with 0 errors.';
-            }
-          }, (i + 1) * 700);
-        });
-      };
-    </script>
-  </body></html>`);
-
-  await page.waitForTimeout(400);
-  await page.evaluate(() => window.moveCursor('#topicInput'));
-  await page.waitForTimeout(450);
-  await page.fill('#topicInput', topic.slice(0, 48));
-  await page.waitForTimeout(350);
-  await page.evaluate(() => window.moveCursor('#runBtn'));
-  await page.waitForTimeout(450);
-  await page.click('#runBtn');
-  await page.waitForTimeout(2600);
-
-  const videoPath = await page.video().path();
-  await context.close();
+  for (let i = 0; i < total; i++) {
+    const phase = i / Math.max(1, total - 1);
+    let activeStep = 0;
+    for (let c = 0; c < cueBreaks.length; c++) {
+      if (phase >= cueBreaks[c]) activeStep = c;
+    }
+    const frameJob = { ...job, activeStep };
+    await page.setContent(buildSceneHtml(frameJob, phase), { waitUntil: 'load' });
+    const fname = path.join(outputDir, `f_${String(i).padStart(4, '0')}.${ext}`);
+    await page.screenshot({
+      path: fname,
+      type: ext === 'png' ? 'png' : 'jpeg',
+      ...(ext === 'jpg' ? { quality: 92 } : {}),
+      fullPage: false,
+    });
+  }
   await browser.close();
-  console.log(JSON.stringify({ demoVideoPath: videoPath }));
+  console.log(JSON.stringify({ ok: true, frameCount: total, fps, outputDir }));
 }
 
 const configPath = process.argv[2];
@@ -619,8 +551,8 @@ if (!configPath || !fs.existsSync(configPath)) {
   process.exit(1);
 }
 const payload = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-if (payload.mode === 'demo') {
-  await runDemoRecording(payload);
+if (payload.mode === 'continuous') {
+  await runContinuous(payload);
 } else {
   await runFrames(payload.jobs || []);
 }

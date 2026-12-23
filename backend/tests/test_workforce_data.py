@@ -79,6 +79,39 @@ async def test_backfill_existing_agents_idempotency():
 
 
 @pytest.mark.asyncio
+async def test_backfill_historical_task_telemetry_does_not_fabricate_tokens():
+    """Verify historical backfill records None/0 rather than fabricated 850 tokens or nemotron model."""
+    import uuid
+    uid = uuid.uuid4().hex[:6]
+    task_id = f"hist_task_{uid}"
+
+    async with AsyncSessionLocal() as session:
+        session.add(TaskModel(
+            id=task_id,
+            title="Legacy completed task",
+            department="Documentation & Campus",
+            assigned_agent_id="jiya_research",
+            status="completed",
+            permission_level=1,
+            dependencies=[],
+            input_data={},
+            output_data={"verified": True},
+        ))
+        await session.commit()
+
+    await backfill_historical_task_telemetry()
+
+    async with AsyncSessionLocal() as session:
+        telem = (await session.execute(
+            select(WorkforceTaskTelemetryModel).where(WorkforceTaskTelemetryModel.task_id == task_id)
+        )).scalar_one()
+        assert telem.model_name is None
+        assert telem.prompt_tokens == 0
+        assert telem.completion_tokens == 0
+        assert telem.cost_usd == 0.0
+
+
+@pytest.mark.asyncio
 async def test_metrics_calculation_all_eight_indicators():
     """
     Test deterministic calculation of all 8 indicators against exact hand-computed values:

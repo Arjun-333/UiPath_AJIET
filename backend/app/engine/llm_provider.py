@@ -15,6 +15,8 @@ import logging
 from typing import Dict, Any, Optional
 import httpx
 
+from backend.app.config import NEMOTRON_MAX_TOKENS, NEMOTRON_TIMEOUT_SECONDS
+
 LOGGER = logging.getLogger(__name__)
 
 # Global In-Memory Token & Cost Tracker
@@ -25,6 +27,7 @@ NEMOTRON_USAGE_STATS = {
     "prompt_tokens": 0,
     "completion_tokens": 0,
     "total_tokens": 0,
+    "reasoning_tokens": 0,
     "estimated_cost_usd": 0.0,
     "last_error": None,
     "model": "nvidia/nemotron-3-ultra-550b-a55b"
@@ -33,9 +36,56 @@ NEMOTRON_USAGE_STATS = {
 # Cost estimate per 1K tokens ($0.0015 / 1K tokens reference)
 ESTIMATED_COST_PER_1K_TOKENS = 0.0015
 
+DEFAULT_TEST_CONNECTION_MAX_TOKENS = 128
+JSON_ROLES = ("script", "coo", "seo", "metadata", "reel", "email")
+
+
+def _redact_secret(text: str, secret: str) -> str:
+    """Strips an API key value from any log or error string."""
+    if not text or not secret or len(secret.strip()) < 4:
+        return text
+    return text.replace(secret.strip(), "[REDACTED]")
+
+
+def _should_expect_json(system_prompt: Optional[str], role: str, expect_json: Optional[bool]) -> bool:
+    """Determines whether a completion must parse as valid, complete JSON."""
+    if expect_json is not None:
+        return expect_json
+    role_lower = (role or "").lower()
+    if any(tag in role_lower for tag in JSON_ROLES):
+        return True
+    sys_lower = (system_prompt or "").lower()
+    return "json" in sys_lower
+
+
+def _validate_json_response(content: str) -> None:
+    """
+    Validates that content is complete, parseable JSON (allowing a single complete markdown code fence).
+    Raises ValueError if JSON is invalid or truncated.
+    """
+    candidate = content.strip()
+    if candidate.startswith("```"):
+        lines = candidate.splitlines()
+        if len(lines) < 3 or not lines[-1].strip().startswith("```"):
+            raise ValueError("Unclosed markdown JSON code fence (likely truncated).")
+        candidate = "\n".join(lines[1:-1]).strip()
+    try:
+        json.loads(candidate)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid or incomplete JSON at line {exc.lineno} col {exc.colno}: {exc.msg}") from exc
+
 
 class BaseLLMProvider:
-    async def generate(self, prompt: str, system_prompt: Optional[str] = None, role: str = "general") -> str:
+    last_usage: Optional[Dict[str, Any]] = None
+
+    async def generate(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        role: str = "general",
+        max_tokens: Optional[int] = None,
+        expect_json: Optional[bool] = None,
+    ) -> str:
         raise NotImplementedError
 
     async def test_connection(self) -> Dict[str, Any]:
@@ -58,20 +108,23 @@ class NemotronLLMProvider(BaseLLMProvider):
         api_key: Optional[str] = None,
         base_url: str = "https://integrate.api.nvidia.com/v1",
         model: str = "nvidia/nemotron-3-ultra-550b-a55b",
-        timeout_seconds: float = 30.0,
-        max_retries: int = 3
+        timeout_seconds: Optional[float] = None,
+        max_retries: int = 3,
+        max_tokens: Optional[int] = None,
     ):
-        self.api_key = api_key or os.getenv("NVIDIA_API_KEY", "")
+        self.api_key = os.getenv("NVIDIA_API_KEY", "") if api_key is None else api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
-        self.timeout_seconds = timeout_seconds
+        self.timeout_seconds = float(timeout_seconds if timeout_seconds is not None else NEMOTRON_TIMEOUT_SECONDS)
         self.max_retries = max_retries
+        self.max_tokens = int(max_tokens if max_tokens is not None else NEMOTRON_MAX_TOKENS)
         self.fallback_provider = HeuristicLLMProvider()
+        self.last_usage: Optional[Dict[str, Any]] = None
 
     def is_configured(self) -> bool:
         return bool(self.api_key and len(self.api_key.strip()) > 8)
 
-    async def test_connection(self) -> Dict[str, Any]:
+    async def test_connection(self, max_tokens: int = DEFAULT_TEST_CONNECTION_MAX_TOKENS) -> Dict[str, Any]:
         if not self.is_configured():
             return {
                 "status": "unconfigured",
@@ -89,7 +142,7 @@ class NemotronLLMProvider(BaseLLMProvider):
                 {"role": "system", "content": "You are Nemotron 3 Ultra, the AI Orchestration Engine for Autonomia."},
                 {"role": "user", "content": "Ping: Respond with single word 'PONG'."}
             ],
-            "max_tokens": 10,
+            "max_tokens": int(max_tokens),
             "temperature": 0.1
         }
 
@@ -98,30 +151,75 @@ class NemotronLLMProvider(BaseLLMProvider):
                 res = await client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
                 if res.status_code == 200:
                     data = res.json()
+                    choices = data.get("choices") or []
+                    usage = data.get("usage") or {}
+                    if not choices:
+                        return {
+                            "status": "error",
+                            "error": "No choices returned in completion response.",
+                            "model": self.model,
+                            "usage": usage,
+                        }
+                    choice = choices[0]
+                    content = (choice.get("message") or {}).get("content")
+                    finish_reason = choice.get("finish_reason")
+                    if not isinstance(content, str) or not content.strip():
+                        return {
+                            "status": "error",
+                            "error": f"Empty or null response content (finish_reason={finish_reason}).",
+                            "finish_reason": finish_reason,
+                            "model": self.model,
+                            "usage": usage,
+                        }
                     return {
                         "status": "connected",
                         "model": self.model,
-                        "response": data["choices"][0]["message"]["content"],
-                        "usage": data.get("usage", {})
+                        "response": content,
+                        "finish_reason": finish_reason,
+                        "usage": usage,
                     }
                 else:
                     return {
                         "status": "error",
                         "status_code": res.status_code,
-                        "error": res.text,
+                        "error": _redact_secret(res.text[:300], self.api_key),
                         "model": self.model
                     }
         except Exception as exc:
             return {
                 "status": "exception",
-                "error": str(exc),
+                "error": _redact_secret(str(exc), self.api_key),
                 "model": self.model
             }
 
-    async def generate(self, prompt: str, system_prompt: Optional[str] = None, role: str = "general") -> str:
+    async def generate(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        role: str = "general",
+        max_tokens: Optional[int] = None,
+        expect_json: Optional[bool] = None,
+    ) -> str:
+        self.last_usage = None
+        effective_max_tokens = int(max_tokens if max_tokens is not None else self.max_tokens)
+        want_json = _should_expect_json(system_prompt, role, expect_json)
+        fallback_reason: Optional[str] = None
+        last_finish_reason: Optional[str] = None
+        last_reasoning_tokens: int = 0
+
         if not self.is_configured():
+            fallback_reason = "NVIDIA_API_KEY not configured."
             LOGGER.info("Nemotron API key not configured. Using Heuristic fallback.")
-            return await self.fallback_provider.generate(prompt, system_prompt, role)
+            fallback_output = await self.fallback_provider.generate(prompt, system_prompt, role)
+            usage_info = dict(self.fallback_provider.last_usage or {})
+            usage_info.update({
+                "used_fallback": True,
+                "fallback_reason": fallback_reason,
+                "attempted_model": self.model,
+                "error": fallback_reason,
+            })
+            self.last_usage = usage_info
+            return fallback_output
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -141,7 +239,7 @@ class NemotronLLMProvider(BaseLLMProvider):
             ],
             "temperature": 0.3,
             "top_p": 0.9,
-            "max_tokens": 2048
+            "max_tokens": effective_max_tokens
         }
 
         backoff = 1.0
@@ -153,43 +251,115 @@ class NemotronLLMProvider(BaseLLMProvider):
 
                     if resp.status_code == 200:
                         data = resp.json()
-                        choices = data.get("choices", [])
-                        if choices:
-                            content = choices[0].get("message", {}).get("content", "")
-                            # Track tokens
-                            usage = data.get("usage", {})
-                            pt = usage.get("prompt_tokens", 0)
-                            ct = usage.get("completion_tokens", 0)
-                            tt = usage.get("total_tokens", pt + ct)
+                        choices = data.get("choices") or []
+                        usage = data.get("usage") or {}
+                        pt = int(usage.get("prompt_tokens") or 0)
+                        ct = int(usage.get("completion_tokens") or 0)
+                        tt = int(usage.get("total_tokens") if usage.get("total_tokens") is not None else (pt + ct))
+                        comp_details = usage.get("completion_tokens_details") or {}
+                        reasoning_tokens = int(comp_details.get("reasoning_tokens") or 0)
+                        last_reasoning_tokens = reasoning_tokens
+                        call_cost = (tt / 1000.0) * ESTIMATED_COST_PER_1K_TOKENS
 
-                            NEMOTRON_USAGE_STATS["successful_requests"] += 1
-                            NEMOTRON_USAGE_STATS["prompt_tokens"] += pt
-                            NEMOTRON_USAGE_STATS["completion_tokens"] += ct
-                            NEMOTRON_USAGE_STATS["total_tokens"] += tt
-                            NEMOTRON_USAGE_STATS["estimated_cost_usd"] += (tt / 1000.0) * ESTIMATED_COST_PER_1K_TOKENS
-                            return content
+                        # Always record real billed API token consumption
+                        NEMOTRON_USAGE_STATS["prompt_tokens"] += pt
+                        NEMOTRON_USAGE_STATS["completion_tokens"] += ct
+                        NEMOTRON_USAGE_STATS["total_tokens"] += tt
+                        NEMOTRON_USAGE_STATS["reasoning_tokens"] += reasoning_tokens
+                        NEMOTRON_USAGE_STATS["estimated_cost_usd"] += call_cost
+
+                        if not choices:
+                            fallback_reason = "Empty choices list in Nemotron response."
+                            NEMOTRON_USAGE_STATS["failed_requests"] += 1
+                            NEMOTRON_USAGE_STATS["last_error"] = fallback_reason
+                            LOGGER.error("Nemotron returned no choices (Attempt %s/%s).", attempt, self.max_retries)
+                            break
+
+                        choice = choices[0]
+                        finish_reason = choice.get("finish_reason")
+                        last_finish_reason = finish_reason
+                        content = (choice.get("message") or {}).get("content")
+
+                        if not isinstance(content, str) or not content.strip():
+                            fallback_reason = f"Empty or null response content (finish_reason={finish_reason}, reasoning_tokens={reasoning_tokens})."
+                            NEMOTRON_USAGE_STATS["failed_requests"] += 1
+                            NEMOTRON_USAGE_STATS["last_error"] = fallback_reason
+                            LOGGER.error("Nemotron failure: %s", fallback_reason)
+                            break
+
+                        if finish_reason == "length":
+                            fallback_reason = f"Truncated response (finish_reason=length, max_tokens={effective_max_tokens}, reasoning_tokens={reasoning_tokens})."
+                            NEMOTRON_USAGE_STATS["failed_requests"] += 1
+                            NEMOTRON_USAGE_STATS["last_error"] = fallback_reason
+                            LOGGER.error("Nemotron failure: %s", fallback_reason)
+                            break
+
+                        if want_json:
+                            try:
+                                _validate_json_response(content)
+                            except ValueError as json_err:
+                                fallback_reason = f"Incomplete or invalid JSON response: {json_err}"
+                                NEMOTRON_USAGE_STATS["failed_requests"] += 1
+                                NEMOTRON_USAGE_STATS["last_error"] = fallback_reason
+                                LOGGER.error("Nemotron failure: %s", fallback_reason)
+                                break
+
+                        NEMOTRON_USAGE_STATS["successful_requests"] += 1
+                        NEMOTRON_USAGE_STATS["last_error"] = None
+                        self.last_usage = {
+                            "provider": "nemotron",
+                            "model_name": self.model,
+                            "prompt_tokens": pt,
+                            "completion_tokens": ct,
+                            "total_tokens": tt,
+                            "reasoning_tokens": reasoning_tokens,
+                            "finish_reason": finish_reason,
+                            "max_tokens": effective_max_tokens,
+                            "cost_usd": call_cost,
+                            "used_fallback": False,
+                            "error": None,
+                        }
+                        return content
 
                     elif resp.status_code in (429, 503):
                         # Rate limit or temporary service congestion
+                        fallback_reason = f"HTTP {resp.status_code}: Rate limit/service busy"
                         LOGGER.warning("Nemotron returned %s (Attempt %s/%s). Retrying in %.1fs...", resp.status_code, attempt, self.max_retries, backoff)
-                        NEMOTRON_USAGE_STATS["last_error"] = f"HTTP {resp.status_code}: Rate limit/service busy"
+                        NEMOTRON_USAGE_STATS["failed_requests"] += 1
+                        NEMOTRON_USAGE_STATS["last_error"] = fallback_reason
                         await asyncio.sleep(backoff)
                         backoff *= 2.0
                     else:
-                        LOGGER.error("Nemotron API error HTTP %s: %s", resp.status_code, resp.text)
+                        safe_err = _redact_secret(resp.text[:160], self.api_key)
+                        fallback_reason = f"HTTP {resp.status_code}: {safe_err}"
+                        LOGGER.error("Nemotron API error HTTP %s: %s", resp.status_code, safe_err)
                         NEMOTRON_USAGE_STATS["failed_requests"] += 1
-                        NEMOTRON_USAGE_STATS["last_error"] = f"HTTP {resp.status_code}: {resp.text[:120]}"
+                        NEMOTRON_USAGE_STATS["last_error"] = fallback_reason
                         break
             except Exception as exc:
-                LOGGER.warning("Nemotron request error (Attempt %s/%s): %s", attempt, self.max_retries, exc)
+                safe_exc = _redact_secret(str(exc), self.api_key)
+                fallback_reason = safe_exc
+                LOGGER.warning("Nemotron request error (Attempt %s/%s): %s", attempt, self.max_retries, safe_exc)
                 NEMOTRON_USAGE_STATS["failed_requests"] += 1
-                NEMOTRON_USAGE_STATS["last_error"] = str(exc)
+                NEMOTRON_USAGE_STATS["last_error"] = safe_exc
                 if attempt < self.max_retries:
                     await asyncio.sleep(backoff)
                     backoff *= 2.0
 
-        LOGGER.warning("Nemotron generation failed or exhausted retries. Falling back to HeuristicLLMProvider.")
-        return await self.fallback_provider.generate(prompt, system_prompt, role)
+        fallback_reason = fallback_reason or "Nemotron generation failed or exhausted retries."
+        LOGGER.warning("Nemotron generation failed (%s). Falling back to HeuristicLLMProvider.", fallback_reason)
+        fallback_output = await self.fallback_provider.generate(prompt, system_prompt, role)
+        usage_info = dict(self.fallback_provider.last_usage or {})
+        usage_info.update({
+            "used_fallback": True,
+            "fallback_reason": fallback_reason,
+            "attempted_model": self.model,
+            "finish_reason": last_finish_reason,
+            "reasoning_tokens": last_reasoning_tokens,
+            "error": fallback_reason,
+        })
+        self.last_usage = usage_info
+        return fallback_output
 
 
 class HeuristicLLMProvider(BaseLLMProvider):
@@ -211,7 +381,23 @@ class HeuristicLLMProvider(BaseLLMProvider):
             return "UiPath Studio Automation"
         return cleaned[:70]
 
-    async def generate(self, prompt: str, system_prompt: Optional[str] = None, role: str = "general") -> str:
+    async def generate(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        role: str = "general",
+        max_tokens: Optional[int] = None,
+        expect_json: Optional[bool] = None,
+    ) -> str:
+        self.last_usage = {
+            "provider": "heuristic",
+            "model_name": "heuristic-offline",
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "cost_usd": 0.0,
+            "used_fallback": False,
+        }
         prompt_lower = prompt.lower()
 
         if "script" in role.lower() or "script" in prompt_lower:

@@ -11,13 +11,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from backend.app.config import BASE_DIR, DATA_DIR, PROJECTS_DIR, ASSETS_DIR, HOST, PORT
+from backend.app.config import BASE_DIR, DATA_DIR, PROJECTS_DIR, ASSETS_DIR, REUSABLE_ASSETS_DIR, HOST, PORT
 from backend.app.database.session import init_db, AsyncSessionLocal
 from backend.app.database.models import ProjectModel, TaskModel, ApprovalModel, AgentMessageModel
 from backend.app.agents.registry import GLOBAL_REGISTRY
@@ -64,6 +64,8 @@ if assets_dir.exists():
     app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 if projects_dir.exists():
     app.mount("/media", StaticFiles(directory=str(projects_dir)), name="media")
+if REUSABLE_ASSETS_DIR.exists():
+    app.mount("/reusable-assets", StaticFiles(directory=str(REUSABLE_ASSETS_DIR)), name="reusable_assets")
 if frontend_dist.exists():
     app.mount("/app", StaticFiles(directory=str(frontend_dist), html=True), name="frontend_app")
 
@@ -119,13 +121,985 @@ async def websocket_endpoint(websocket: WebSocket):
 
 class CEOCommandRequest(BaseModel):
     command: str
+    target_duration_minutes: float = 7.5
+    voice: str = "en-US-ChristopherNeural"
+    visual_style: str = "autonomia_dark"
+    require_preproduction_approval: bool = False
 
 @app.post("/api/ceo/command")
 async def handle_ceo_command(payload: CEOCommandRequest):
     """Entry point for human CEO natural-language instructions."""
     if not payload.command.strip():
         raise HTTPException(status_code=400, detail="Command cannot be empty")
-    res = await GLOBAL_ORCHESTRATOR.create_project_from_ceo_prompt(payload.command)
+    res = await GLOBAL_ORCHESTRATOR.create_project_from_ceo_prompt(
+        payload.command,
+        target_duration_minutes=payload.target_duration_minutes,
+        voice=payload.voice,
+        visual_style=payload.visual_style,
+        require_preproduction_approval=payload.require_preproduction_approval,
+    )
+    return res
+
+
+class DraftProjectRequest(BaseModel):
+    title: str
+    topic: str = ""
+    draft_text: str = ""
+    script: Dict[str, Any] = None
+    target_duration_minutes: float = 7.5
+    voice: str = "en-US-ChristopherNeural"
+    visual_style: str = "educational_documentary"
+    body_only: bool = True
+    run_research: bool = True
+
+
+@app.post("/api/projects/from-draft")
+async def create_project_from_draft_json(payload: DraftProjectRequest):
+    """Creates a YouTube production project directly from a pasted or JSON draft script."""
+    if not payload.title.strip() and not (payload.script and payload.script.get("title")):
+        raise HTTPException(status_code=400, detail="Title is required.")
+    try:
+        return await GLOBAL_ORCHESTRATOR.create_project_from_draft(
+            title=payload.title,
+            draft_text=payload.draft_text,
+            script_json=payload.script,
+            topic=payload.topic,
+            target_duration_minutes=payload.target_duration_minutes,
+            voice=payload.voice,
+            visual_style=payload.visual_style,
+            body_only=payload.body_only,
+            run_research=payload.run_research,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/projects/from-draft/upload")
+async def create_project_from_draft_upload(
+    title: str = Form(""),
+    topic: str = Form(""),
+    target_duration_minutes: float = Form(7.5),
+    voice: str = Form("en-US-ChristopherNeural"),
+    visual_style: str = Form("educational_documentary"),
+    body_only: bool = Form(True),
+    run_research: bool = Form(True),
+    project_id: str = Form(""),
+    file: UploadFile = File(...),
+):
+    """Creates a YouTube production project from an uploaded .txt, .md, or .json draft script."""
+    fname = file.filename or "draft.txt"
+    if not fname.lower().endswith((".txt", ".md", ".json")):
+        raise HTTPException(status_code=400, detail="Upload must be a .txt, .md, or .json script file.")
+    raw = await file.read()
+    try:
+        text_content = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Draft script file must be UTF-8 encoded text.")
+    try:
+        return await GLOBAL_ORCHESTRATOR.create_project_from_draft(
+            title=title or Path(fname).stem.replace("_", " ").replace("-", " ").title(),
+            draft_text=text_content,
+            filename=fname,
+            topic=topic,
+            target_duration_minutes=target_duration_minutes,
+            voice=voice,
+            visual_style=visual_style,
+            body_only=body_only,
+            run_research=run_research,
+            project_id=project_id.strip() or None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+class ReplaceDraftRequest(BaseModel):
+    title: str = ""
+    draft_text: str = ""
+    script: Dict[str, Any] = None
+
+
+@app.post("/api/projects/{project_id}/script/replace-draft")
+async def replace_project_draft_script(project_id: str, payload: ReplaceDraftRequest):
+    """Replaces an existing project's script from a draft text/JSON and rebuilds facts + storyboard + visual_beats."""
+    from backend.app.engine.draft_script_parser import parse_user_draft_script
+    from backend.app.engine.fact_verifier import FactVerificationService
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+    try:
+        new_script = parse_user_draft_script(
+            title=payload.title or plan.get("title") or "Updated Draft Script",
+            draft_text=payload.draft_text,
+            script_json=payload.script,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    plan["title"] = new_script["title"]
+    plan["script"] = new_script
+    plan["approvals"]["script"] = "pending"
+    plan["approvals"]["storyboard"] = "pending"
+    plan["factual_verification"] = await FactVerificationService().verify(new_script, plan.get("research") or {})
+    plan["storyboard"] = StoryboardDirector().build_storyboard(
+        new_script,
+        research=plan.get("research") or {},
+        visual_style=plan.get("visual_style") or "educational_documentary",
+        demo_recordings=plan.get("demo_recordings") or {},
+        screenshot_demos=plan.get("screenshot_demos") or {},
+    )
+    plan.setdefault("revision_history", []).append({
+        "action": "script_replaced_from_draft",
+        "word_count": new_script["total_word_count"],
+        "scenes_count": len(new_script["scenes"]),
+        "beats_count": plan["storyboard"].get("total_visual_beats"),
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+@app.post("/api/projects/{project_id}/script/improve-draft")
+async def propose_improved_draft_script(project_id: str):
+    """
+    Generates an approval-gated editorial revision proposal WITHOUT modifying
+    the user's original script. Preserves `original_script` and stores `pending_revision`
+    until the user explicitly accepts or discards it.
+    """
+    from backend.app.engine.llm_provider import LLMFactory
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan or not plan.get("script"):
+        raise HTTPException(status_code=404, detail="Production plan or script not found.")
+
+    orig_script = plan["script"]
+    provider = LLMFactory.get_provider()
+    llm_ok = False
+    llm_err = None
+    revised_scenes = []
+    notes = []
+
+    if provider.__class__.__name__ != "HeuristicLLMProvider":
+        try:
+            prompt = (
+                "Improve clarity, spoken cadence, and transitions for this YouTube narration script while "
+                "STRICTLY preserving all technical facts and section count. Return valid JSON matching "
+                "{\"scenes\": [{\"scene_id\": ..., \"title\": ..., \"narration\": ...}], \"notes\": [...]}.\n\n"
+                + json.dumps({"title": orig_script.get("title"), "scenes": [{"scene_id": s.get("scene_id"), "title": s.get("title"), "narration": s.get("narration")} for s in (orig_script.get("scenes") or [])]})
+            )
+            raw = await provider.generate(prompt, role="scriptwriter")
+            parsed = json.loads(raw)
+            if isinstance(parsed.get("scenes"), list) and len(parsed["scenes"]) == len(orig_script.get("scenes") or []):
+                revised_scenes = [
+                    {**orig_s, "narration": str(new_s.get("narration") or orig_s.get("narration")).strip(), "title": str(new_s.get("title") or orig_s.get("title")).strip()}
+                    for orig_s, new_s in zip(orig_script.get("scenes") or [], parsed["scenes"])
+                ]
+                notes = [str(n) for n in (parsed.get("notes") or [])][:6]
+                llm_ok = True
+        except Exception as exc:
+            llm_err = str(exc)
+
+    if not llm_ok:
+        # Honest editorial audit without fabricating or mutating narration facts
+        for sc in orig_script.get("scenes") or []:
+            nar = str(sc.get("narration") or "")
+            wc = len(nar.split())
+            if wc < 85:
+                notes.append(f"{sc.get('scene_id')}: Short section ({wc}w) — consider adding one concrete example.")
+            elif wc > 165:
+                notes.append(f"{sc.get('scene_id')}: Dense section ({wc}w) — consider splitting into two crisp beats.")
+            long_sents = [s for s in nar.split(".") if len(s.split()) > 34]
+            if long_sents:
+                notes.append(f"{sc.get('scene_id')}: {len(long_sents)} long sentence(s) (>34 words) may benefit from shorter spoken clauses.")
+            revised_scenes.append(dict(sc))
+
+    pending = {
+        "created_at": datetime.utcnow().isoformat(),
+        "mode": "llm_revision" if llm_ok else "editorial_audit_only",
+        "provider": provider.__class__.__name__,
+        "llm_used": llm_ok,
+        "error": llm_err,
+        "notes": notes or ["No pacing or readability issues detected; narration retained verbatim."],
+        "revised_script": {
+            **orig_script,
+            "script_source": "improved_draft_pending_approval" if llm_ok else orig_script.get("script_source"),
+            "total_word_count": sum(len(str(s.get("narration") or "").split()) for s in revised_scenes),
+            "scenes": revised_scenes,
+        },
+    }
+    plan["original_script"] = plan.get("original_script") or orig_script
+    plan["pending_revision"] = pending
+    plan.setdefault("revision_history", []).append({
+        "action": "improve_draft_proposed",
+        "llm_used": llm_ok,
+        "provider": provider.__class__.__name__,
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+class RevisionDecisionRequest(BaseModel):
+    action: str  # "accept" | "discard"
+
+
+@app.post("/api/projects/{project_id}/script/accept-revision")
+async def resolve_pending_script_revision(project_id: str, payload: RevisionDecisionRequest):
+    """Accepts or discards a pending 'Improve My Draft' revision explicitly."""
+    from backend.app.engine.fact_verifier import FactVerificationService
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    if payload.action not in ("accept", "discard"):
+        raise HTTPException(status_code=400, detail="action must be 'accept' or 'discard'.")
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan or not plan.get("pending_revision"):
+        raise HTTPException(status_code=404, detail="No pending revision found for this project.")
+
+    if payload.action == "accept":
+        rev_script = plan["pending_revision"]["revised_script"]
+        rev_script["script_source"] = "user_approved_improved_draft"
+        plan["script"] = rev_script
+        plan["approvals"]["script"] = "pending"
+        plan["approvals"]["storyboard"] = "pending"
+        plan["factual_verification"] = await FactVerificationService().verify(rev_script, plan.get("research") or {})
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            rev_script,
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=plan.get("screenshot_demos") or {},
+        )
+    plan["pending_revision"] = None
+    plan.setdefault("revision_history", []).append({
+        "action": f"pending_revision_{payload.action}ed",
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+@app.post("/api/projects/{project_id}/script/improve-draft")
+async def propose_improved_draft_script(project_id: str):
+    """
+    Generates an approval-gated editorial revision proposal WITHOUT modifying
+    the user's original script. Preserves `original_script` and stores `pending_revision`
+    until the user explicitly accepts or discards it.
+    """
+    from backend.app.engine.llm_provider import LLMFactory
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan or not plan.get("script"):
+        raise HTTPException(status_code=404, detail="Production plan or script not found.")
+
+    orig_script = plan["script"]
+    provider = LLMFactory.get_provider()
+    llm_ok = False
+    llm_err = None
+    revised_scenes = []
+    notes = []
+
+    if provider.__class__.__name__ != "HeuristicLLMProvider":
+        try:
+            prompt = (
+                "Improve clarity, spoken cadence, and transitions for this YouTube narration script while "
+                "STRICTLY preserving all technical facts and section count. Return valid JSON matching "
+                "{\"scenes\": [{\"scene_id\": ..., \"title\": ..., \"narration\": ...}], \"notes\": [...]}.\n\n"
+                + json.dumps({"title": orig_script.get("title"), "scenes": [{"scene_id": s.get("scene_id"), "title": s.get("title"), "narration": s.get("narration")} for s in (orig_script.get("scenes") or [])]})
+            )
+            raw = await provider.generate(prompt, role="scriptwriter")
+            parsed = json.loads(raw)
+            if isinstance(parsed.get("scenes"), list) and len(parsed["scenes"]) == len(orig_script.get("scenes") or []):
+                revised_scenes = [
+                    {**orig_s, "narration": str(new_s.get("narration") or orig_s.get("narration")).strip(), "title": str(new_s.get("title") or orig_s.get("title")).strip()}
+                    for orig_s, new_s in zip(orig_script.get("scenes") or [], parsed["scenes"])
+                ]
+                notes = [str(n) for n in (parsed.get("notes") or [])][:6]
+                llm_ok = True
+        except Exception as exc:
+            llm_err = str(exc)
+
+    if not llm_ok:
+        # Honest editorial audit without fabricating or mutating narration facts
+        for sc in orig_script.get("scenes") or []:
+            nar = str(sc.get("narration") or "")
+            wc = len(nar.split())
+            if wc < 85:
+                notes.append(f"{sc.get('scene_id')}: Short section ({wc}w) — consider adding one concrete example.")
+            elif wc > 165:
+                notes.append(f"{sc.get('scene_id')}: Dense section ({wc}w) — consider splitting into two crisp beats.")
+            long_sents = [s for s in nar.split(".") if len(s.split()) > 34]
+            if long_sents:
+                notes.append(f"{sc.get('scene_id')}: {len(long_sents)} long sentence(s) (>34 words) may benefit from shorter spoken clauses.")
+            revised_scenes.append(dict(sc))
+
+    pending = {
+        "created_at": datetime.utcnow().isoformat(),
+        "mode": "llm_revision" if llm_ok else "editorial_audit_only",
+        "provider": provider.__class__.__name__,
+        "llm_used": llm_ok,
+        "error": llm_err,
+        "notes": notes or ["No pacing or readability issues detected; narration retained verbatim."],
+        "revised_script": {
+            **orig_script,
+            "script_source": "improved_draft_pending_approval" if llm_ok else orig_script.get("script_source"),
+            "total_word_count": sum(len(str(s.get("narration") or "").split()) for s in revised_scenes),
+            "scenes": revised_scenes,
+        },
+    }
+    plan["original_script"] = plan.get("original_script") or orig_script
+    plan["pending_revision"] = pending
+    plan.setdefault("revision_history", []).append({
+        "action": "improve_draft_proposed",
+        "llm_used": llm_ok,
+        "provider": provider.__class__.__name__,
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+class RevisionDecisionRequest(BaseModel):
+    action: str  # "accept" | "discard"
+
+
+@app.post("/api/projects/{project_id}/script/accept-revision")
+async def resolve_pending_script_revision(project_id: str, payload: RevisionDecisionRequest):
+    """Accepts or discards a pending 'Improve My Draft' revision explicitly."""
+    from backend.app.engine.fact_verifier import FactVerificationService
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    if payload.action not in ("accept", "discard"):
+        raise HTTPException(status_code=400, detail="action must be 'accept' or 'discard'.")
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan or not plan.get("pending_revision"):
+        raise HTTPException(status_code=404, detail="No pending revision found for this project.")
+
+    if payload.action == "accept":
+        rev_script = plan["pending_revision"]["revised_script"]
+        rev_script["script_source"] = "user_approved_improved_draft"
+        plan["script"] = rev_script
+        plan["approvals"]["script"] = "pending"
+        plan["approvals"]["storyboard"] = "pending"
+        plan["factual_verification"] = await FactVerificationService().verify(rev_script, plan.get("research") or {})
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            rev_script,
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=plan.get("screenshot_demos") or {},
+        )
+    plan["pending_revision"] = None
+    plan.setdefault("revision_history", []).append({
+        "action": f"pending_revision_{payload.action}ed",
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+@app.get("/api/media/voices")
+async def list_media_options():
+    """Returns selectable TTS voices (Edge + Kokoro), 5+ visual styles, renderer adapters, and dependency availability."""
+    from backend.app.media.tts_engine import TTSEngine, detect_kokoro_available
+    from backend.app.media.renderer_adapters import RendererAdapterRegistry
+    from backend.app.engine.storyboard_director import VISUAL_STYLES
+    from backend.app.media.demo_capture import detect_uipath_studio_available
+    return {
+        "voices": TTSEngine.list_voices(),
+        "kokoro": detect_kokoro_available(),
+        "visual_styles": list(VISUAL_STYLES.values()),
+        "renderer_adapters": RendererAdapterRegistry.list_adapters(),
+        "uipath_studio": detect_uipath_studio_available(),
+    }
+
+
+@app.get("/api/projects/{project_id}/plan")
+async def get_project_plan(project_id: str):
+    """Returns research brief, script, factual verification, storyboard, and approval state."""
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found for this project.")
+    return plan
+
+
+class PreProductionSettingsRequest(BaseModel):
+    voice: str = None
+    visual_style: str = None
+    target_duration_minutes: float = None
+    script: Dict[str, Any] = None
+
+@app.post("/api/projects/{project_id}/preproduction/settings")
+async def update_preproduction_settings(project_id: str, payload: PreProductionSettingsRequest):
+    """Updates voice, visual style, duration, or edited script and rebuilds storyboard."""
+    from backend.app.engine.storyboard_director import StoryboardDirector, VISUAL_STYLES
+    from backend.app.engine.fact_verifier import FactVerificationService
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+
+    if payload.voice:
+        plan["voice"] = payload.voice
+    if payload.visual_style and payload.visual_style in VISUAL_STYLES:
+        plan["visual_style"] = payload.visual_style
+    if payload.target_duration_minutes and 1.0 <= payload.target_duration_minutes <= 30.0:
+        plan["target_duration_minutes"] = float(payload.target_duration_minutes)
+
+    if payload.script is not None:
+        plan["script"] = payload.script
+        plan["approvals"]["script"] = "pending"
+        plan["approvals"]["storyboard"] = "pending"
+        plan["factual_verification"] = await FactVerificationService().verify(
+            payload.script, plan.get("research") or {}
+        )
+
+    if plan.get("script"):
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            plan["script"],
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "autonomia_dark",
+            demo_recordings=plan.get("demo_recordings") or {},
+        )
+
+    plan.setdefault("revision_history", []).append({
+        "action": "settings_updated",
+        "timestamp": datetime.utcnow().isoformat(),
+        "voice": plan.get("voice"),
+        "visual_style": plan.get("visual_style"),
+        "script_edited": payload.script is not None,
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+@app.post("/api/projects/{project_id}/script/improve-draft")
+async def propose_improved_draft_script(project_id: str):
+    """
+    Generates an approval-gated editorial revision proposal WITHOUT modifying
+    the user's original script. Preserves `original_script` and stores `pending_revision`
+    until the user explicitly accepts or discards it.
+    """
+    from backend.app.engine.llm_provider import LLMFactory
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan or not plan.get("script"):
+        raise HTTPException(status_code=404, detail="Production plan or script not found.")
+
+    orig_script = plan["script"]
+    provider = LLMFactory.get_provider()
+    llm_ok = False
+    llm_err = None
+    revised_scenes = []
+    notes = []
+
+    if provider.__class__.__name__ != "HeuristicLLMProvider":
+        try:
+            prompt = (
+                "Improve clarity, spoken cadence, and transitions for this YouTube narration script while "
+                "STRICTLY preserving all technical facts and section count. Return valid JSON matching "
+                "{\"scenes\": [{\"scene_id\": ..., \"title\": ..., \"narration\": ...}], \"notes\": [...]}.\n\n"
+                + json.dumps({"title": orig_script.get("title"), "scenes": [{"scene_id": s.get("scene_id"), "title": s.get("title"), "narration": s.get("narration")} for s in (orig_script.get("scenes") or [])]})
+            )
+            raw = await provider.generate(prompt, role="scriptwriter")
+            parsed = json.loads(raw)
+            if isinstance(parsed.get("scenes"), list) and len(parsed["scenes"]) == len(orig_script.get("scenes") or []):
+                revised_scenes = [
+                    {**orig_s, "narration": str(new_s.get("narration") or orig_s.get("narration")).strip(), "title": str(new_s.get("title") or orig_s.get("title")).strip()}
+                    for orig_s, new_s in zip(orig_script.get("scenes") or [], parsed["scenes"])
+                ]
+                notes = [str(n) for n in (parsed.get("notes") or [])][:6]
+                llm_ok = True
+        except Exception as exc:
+            llm_err = str(exc)
+
+    if not llm_ok:
+        # Honest editorial audit without fabricating or mutating narration facts
+        for sc in orig_script.get("scenes") or []:
+            nar = str(sc.get("narration") or "")
+            wc = len(nar.split())
+            if wc < 85:
+                notes.append(f"{sc.get('scene_id')}: Short section ({wc}w) — consider adding one concrete example.")
+            elif wc > 165:
+                notes.append(f"{sc.get('scene_id')}: Dense section ({wc}w) — consider splitting into two crisp beats.")
+            long_sents = [s for s in nar.split(".") if len(s.split()) > 34]
+            if long_sents:
+                notes.append(f"{sc.get('scene_id')}: {len(long_sents)} long sentence(s) (>34 words) may benefit from shorter spoken clauses.")
+            revised_scenes.append(dict(sc))
+
+    pending = {
+        "created_at": datetime.utcnow().isoformat(),
+        "mode": "llm_revision" if llm_ok else "editorial_audit_only",
+        "provider": provider.__class__.__name__,
+        "llm_used": llm_ok,
+        "error": llm_err,
+        "notes": notes or ["No pacing or readability issues detected; narration retained verbatim."],
+        "revised_script": {
+            **orig_script,
+            "script_source": "improved_draft_pending_approval" if llm_ok else orig_script.get("script_source"),
+            "total_word_count": sum(len(str(s.get("narration") or "").split()) for s in revised_scenes),
+            "scenes": revised_scenes,
+        },
+    }
+    plan["original_script"] = plan.get("original_script") or orig_script
+    plan["pending_revision"] = pending
+    plan.setdefault("revision_history", []).append({
+        "action": "improve_draft_proposed",
+        "llm_used": llm_ok,
+        "provider": provider.__class__.__name__,
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+class RevisionDecisionRequest(BaseModel):
+    action: str  # "accept" | "discard"
+
+
+@app.post("/api/projects/{project_id}/script/accept-revision")
+async def resolve_pending_script_revision(project_id: str, payload: RevisionDecisionRequest):
+    """Accepts or discards a pending 'Improve My Draft' revision explicitly."""
+    from backend.app.engine.fact_verifier import FactVerificationService
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    if payload.action not in ("accept", "discard"):
+        raise HTTPException(status_code=400, detail="action must be 'accept' or 'discard'.")
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan or not plan.get("pending_revision"):
+        raise HTTPException(status_code=404, detail="No pending revision found for this project.")
+
+    if payload.action == "accept":
+        rev_script = plan["pending_revision"]["revised_script"]
+        rev_script["script_source"] = "user_approved_improved_draft"
+        plan["script"] = rev_script
+        plan["approvals"]["script"] = "pending"
+        plan["approvals"]["storyboard"] = "pending"
+        plan["factual_verification"] = await FactVerificationService().verify(rev_script, plan.get("research") or {})
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            rev_script,
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=plan.get("screenshot_demos") or {},
+        )
+    plan["pending_revision"] = None
+    plan.setdefault("revision_history", []).append({
+        "action": f"pending_revision_{payload.action}ed",
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return plan
+
+
+class PreProductionApprovalRequest(BaseModel):
+    stage: str  # "research" | "script" | "storyboard"
+    action: str  # "approve" | "request_changes" | "regenerate" | "reject"
+    feedback: str = ""
+
+@app.post("/api/projects/{project_id}/preproduction/approve")
+async def resolve_preproduction_approval(project_id: str, payload: PreProductionApprovalRequest):
+    """Handles approve / request_changes / regenerate / reject for pre-production stages."""
+    if payload.stage not in ("research", "script", "storyboard"):
+        raise HTTPException(status_code=400, detail="Stage must be research, script, or storyboard.")
+    if payload.action not in ("approve", "request_changes", "regenerate", "reject"):
+        raise HTTPException(status_code=400, detail="Invalid action.")
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+
+    if payload.stage == "script" and payload.action == "approve":
+        fv = plan.get("factual_verification") or {}
+        if int(fv.get("critical_error_count") or 0) > 0:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot approve script with {fv['critical_error_count']} unresolved critical factual error(s).",
+            )
+
+    status_map = {
+        "approve": "approved",
+        "request_changes": "changes_requested",
+        "regenerate": "pending",
+        "reject": "rejected",
+    }
+    plan.setdefault("approvals", {})[payload.stage] = status_map[payload.action]
+    plan.setdefault("revision_history", []).append({
+        "stage": payload.stage,
+        "action": payload.action,
+        "feedback": payload.feedback,
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+
+    if payload.action == "regenerate":
+        async with AsyncSessionLocal() as session:
+            from sqlalchemy import select
+            tasks = (await session.execute(select(TaskModel).where(TaskModel.project_id == project_id))).scalars().all()
+            target_suffix = "_t1_research" if payload.stage == "research" else "_t2_script"
+            for t in tasks:
+                if t.id.endswith(target_suffix):
+                    t.status = "pending"
+                    t.input_data = {**(t.input_data or {}), "revision_feedback": payload.feedback}
+                elif payload.stage == "research" and t.id.endswith("_t2_script"):
+                    t.status = "pending"
+            await session.commit()
+        if payload.stage in ("research", "script"):
+            plan["approvals"]["script"] = "pending"
+            plan["approvals"]["storyboard"] = "pending"
+            GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+        await GLOBAL_ORCHESTRATOR.resume_project_pipeline(project_id)
+    elif payload.action == "approve":
+        apprs = plan.get("approvals") or {}
+        if all(apprs.get(k) == "approved" for k in ("research", "script", "storyboard")):
+            await GLOBAL_ORCHESTRATOR.resume_project_pipeline(project_id)
+
+    await manager.broadcast_event("preproduction_updated", {
+        "project_id": project_id,
+        "stage": payload.stage,
+        "action": payload.action,
+        "approvals": plan.get("approvals"),
+    })
+    return plan
+
+
+@app.post("/api/projects/{project_id}/demo/upload")
+async def upload_scene_demo_recording(
+    project_id: str,
+    scene_id: str = Form(...),
+    description: str = Form(""),
+    file: UploadFile = File(...),
+):
+    """Uploads and validates a genuine user-supplied screen recording for a storyboard scene."""
+    from backend.app.media.demo_capture import register_user_recording
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+
+    raw = await file.read()
+    try:
+        rec_meta = register_user_recording(
+            PROJECTS_DIR / project_id,
+            scene_id=scene_id,
+            raw_bytes=raw,
+            filename=file.filename or "demo.mp4",
+            description=description,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    plan.setdefault("demo_recordings", {})[scene_id] = rec_meta["path"]
+    if plan.get("script"):
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            plan["script"],
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan["demo_recordings"],
+            screenshot_demos=plan.get("screenshot_demos") or {},
+        )
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return {"status": "uploaded", "recording": rec_meta, "storyboard": plan.get("storyboard")}
+
+
+@app.get("/api/media/capabilities")
+async def get_media_capabilities():
+    """Reports real runtime capabilities (OCR, Kokoro, UiPath Studio, image providers, adapters, 11 diagram archetypes)."""
+    from backend.app.media.screenshot_demo import detect_ocr_available
+    from backend.app.media.tts_engine import detect_kokoro_available
+    from backend.app.media.demo_capture import detect_uipath_studio_available
+    from backend.app.media.renderer_adapters import RendererAdapterRegistry
+    from backend.app.media.image_generation import ImageProviderRegistry, ImageGenerationService
+    from backend.app.engine.storyboard_director import DIAGRAM_ARCHETYPES
+    return {
+        "ocr": detect_ocr_available(),
+        "kokoro": detect_kokoro_available(),
+        "uipath_studio": detect_uipath_studio_available(),
+        "image_providers": ImageProviderRegistry.describe_all(),
+        "reusable_assets_count": len(ImageGenerationService().list_reusable_library()),
+        "renderer_adapters": RendererAdapterRegistry.list_adapters(),
+        "diagram_archetypes": DIAGRAM_ARCHETYPES,
+    }
+
+
+@app.get("/api/media/image-providers")
+async def get_image_providers():
+    """Returns honest configuration status of all AI image generation providers."""
+    from backend.app.media.image_generation import ImageProviderRegistry, ImageGenerationService
+    return {
+        "providers": ImageProviderRegistry.describe_all(),
+        "reusable_assets_count": len(ImageGenerationService().list_reusable_library()),
+    }
+
+
+@app.get("/api/projects/{project_id}/assets")
+async def list_project_visual_assets(project_id: str):
+    """Returns scene-level generated/reused visual asset manifest and global reusable library."""
+    from backend.app.media.image_generation import ImageGenerationService, ImageProviderRegistry
+    svc = ImageGenerationService()
+    return {
+        "project_id": project_id,
+        "assets": svc.load_project_manifest(PROJECTS_DIR / project_id),
+        "reusable_library": svc.list_reusable_library(),
+        "providers": ImageProviderRegistry.describe_all(),
+    }
+
+
+class SceneAssetGenerateRequest(BaseModel):
+    force_regenerate: bool = False
+    allow_reuse: bool = True
+    prompt_override: str = ""
+    image_style: str = "conceptual"
+    provider: str = ""
+    model: str = ""
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/assets/generate")
+async def generate_scene_visual_asset(
+    project_id: str,
+    scene_id: str,
+    payload: SceneAssetGenerateRequest,
+):
+    """Generates or intelligently reuses a topic-specific visual asset for one scene."""
+    from backend.app.media.image_generation import ImageGenerationService
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+    scenes = (plan.get("storyboard") or {}).get("scenes") or (plan.get("script") or {}).get("scenes") or []
+    target_scene = next((s for s in scenes if s.get("scene_id") == scene_id), None)
+    if not target_scene:
+        raise HTTPException(status_code=404, detail=f"Scene '{scene_id}' not found.")
+
+    svc = ImageGenerationService()
+    entry = await svc.generate_or_reuse_for_scene(
+        project_dir=PROJECTS_DIR / project_id,
+        scene=target_scene,
+        topic=str((plan.get("storyboard") or {}).get("title") or (plan.get("research") or {}).get("topic") or ""),
+        research=plan.get("research") or {},
+        visual_style=plan.get("visual_style") or "educational_documentary",
+        image_style=payload.image_style or target_scene.get("image_style") or "conceptual",
+        preferred_provider=payload.provider or None,
+        model=payload.model or None,
+        prompt_override=payload.prompt_override or None,
+        force_regenerate=payload.force_regenerate,
+        allow_reuse=payload.allow_reuse,
+    )
+
+    # Sync back into script/storyboard metadata
+    if plan.get("script") and isinstance(plan["script"].get("scenes"), list):
+        for s in plan["script"]["scenes"]:
+            if s.get("scene_id") == scene_id:
+                s["visual_asset"] = entry
+                s["visual_strategy"] = entry.get("visual_strategy")
+                break
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            plan["script"],
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=plan.get("screenshot_demos") or {},
+        )
+    elif plan.get("storyboard") and isinstance(plan["storyboard"].get("scenes"), list):
+        for s in plan["storyboard"]["scenes"]:
+            if s.get("scene_id") == scene_id:
+                s["visual_asset"] = entry
+                s["visual_strategy"] = entry.get("visual_strategy")
+                break
+
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return {"status": entry.get("status"), "asset": entry, "storyboard": plan.get("storyboard")}
+
+
+class SceneAssetApprovalRequest(BaseModel):
+    action: str  # "approve" | "reject"
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/assets/approve")
+async def approve_scene_visual_asset(
+    project_id: str,
+    scene_id: str,
+    payload: SceneAssetApprovalRequest,
+):
+    """Approves or rejects a scene's generated or reused visual asset."""
+    from backend.app.media.image_generation import ImageGenerationService
+    if payload.action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'.")
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+    svc = ImageGenerationService()
+    try:
+        updated = svc.set_approval(PROJECTS_DIR / project_id, scene_id, payload.action)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    for container_key in ("script", "storyboard"):
+        container = plan.get(container_key)
+        if isinstance(container, dict):
+            for s in container.get("scenes") or []:
+                if s.get("scene_id") == scene_id:
+                    s["visual_asset"] = updated
+                    break
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return {"status": updated.get("approval_status"), "asset": updated}
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/assets/upload")
+async def upload_scene_generated_asset(
+    project_id: str,
+    scene_id: str,
+    prompt: str = Form(""),
+    provider: str = Form("agent_generated_import"),
+    model: str = Form("nano-banana (image-generator)"),
+    style: str = Form("conceptual"),
+    file: UploadFile = File(...),
+):
+    """Imports an externally/agent-generated AI image with full SHA-256 provenance."""
+    from backend.app.media.image_generation import ImageGenerationService
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+    raw = await file.read()
+    svc = ImageGenerationService()
+    try:
+        entry = svc.import_generated_image(
+            project_dir=PROJECTS_DIR / project_id,
+            scene_id=scene_id,
+            image_path_or_bytes=raw,
+            prompt=prompt or f"Uploaded concept visual for {scene_id}",
+            provider=provider,
+            model=model,
+            source_mode="agent_generated_import",
+            style=style,
+            topic=str((plan.get("storyboard") or {}).get("title") or ""),
+            approval_status="pending",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if plan.get("script") and isinstance(plan["script"].get("scenes"), list):
+        for s in plan["script"]["scenes"]:
+            if s.get("scene_id") == scene_id:
+                s["visual_asset"] = entry
+                s["visual_strategy"] = entry.get("visual_strategy")
+                break
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            plan["script"],
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=plan.get("screenshot_demos") or {},
+        )
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return {"status": "imported", "asset": entry, "storyboard": plan.get("storyboard")}
+
+
+@app.get("/api/projects/{project_id}/screenshots")
+async def list_project_screenshots(project_id: str):
+    from backend.app.media.screenshot_demo import load_screenshots_manifest, detect_ocr_available
+    return {
+        "project_id": project_id,
+        "ocr": detect_ocr_available(),
+        "screenshots": load_screenshots_manifest(PROJECTS_DIR / project_id),
+    }
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/screenshots")
+async def upload_project_scene_screenshot(
+    project_id: str,
+    scene_id: str,
+    label: str = Form(""),
+    file: UploadFile = File(...),
+):
+    """Uploads an untouched genuine screenshot (PNG/JPEG) with SHA-256 provenance and optional OCR."""
+    from backend.app.media.screenshot_demo import upload_scene_screenshot, load_screenshots_manifest
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+
+    raw = await file.read()
+    try:
+        entry = upload_scene_screenshot(
+            PROJECTS_DIR / project_id,
+            scene_id=scene_id,
+            raw_bytes=raw,
+            filename=file.filename or "screenshot.png",
+            label=label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    shots = load_screenshots_manifest(PROJECTS_DIR / project_id)
+    plan["screenshot_demos"] = shots
+    if plan.get("script"):
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            plan["script"],
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=shots,
+        )
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return {"status": "uploaded", "screenshot": entry, "storyboard": plan.get("storyboard")}
+
+
+class ScreenshotAnnotationsPayload(BaseModel):
+    annotations: list
+    approve_human_verification: bool = False
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/screenshots/{screenshot_id}/annotations")
+async def save_screenshot_annotations(
+    project_id: str,
+    scene_id: str,
+    screenshot_id: str,
+    payload: ScreenshotAnnotationsPayload,
+):
+    """Saves human-reviewed bounding boxes & callout annotations and updates verification state."""
+    from backend.app.media.screenshot_demo import update_scene_screenshot_annotations, load_screenshots_manifest
+    from backend.app.engine.storyboard_director import StoryboardDirector
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+    try:
+        updated = update_scene_screenshot_annotations(
+            PROJECTS_DIR / project_id,
+            scene_id=scene_id,
+            screenshot_id=screenshot_id,
+            annotations=payload.annotations,
+            approve_human_verification=payload.approve_human_verification,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    shots = load_screenshots_manifest(PROJECTS_DIR / project_id)
+    plan["screenshot_demos"] = shots
+    if plan.get("script"):
+        plan["storyboard"] = StoryboardDirector().build_storyboard(
+            plan["script"],
+            research=plan.get("research") or {},
+            visual_style=plan.get("visual_style") or "educational_documentary",
+            demo_recordings=plan.get("demo_recordings") or {},
+            screenshot_demos=shots,
+        )
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+    return {"status": "updated", "screenshot": updated, "storyboard": plan.get("storyboard")}
+
+
+@app.post("/api/projects/{project_id}/resume")
+async def resume_project(project_id: str):
+    """Resumes a failed or interrupted pipeline without repeating completed tasks."""
+    res = await GLOBAL_ORCHESTRATOR.resume_project_pipeline(project_id)
+    if res.get("error"):
+        raise HTTPException(status_code=404, detail=res["error"])
     return res
 
 

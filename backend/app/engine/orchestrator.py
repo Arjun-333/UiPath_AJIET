@@ -5,15 +5,21 @@ quality gates, and Level 3 human CEO approval routing.
 """
 
 import asyncio
+import json
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 import logging
 
+from backend.app.config import PROJECTS_DIR
 from backend.app.database.session import AsyncSessionLocal
 from backend.app.database.models import ProjectModel, TaskModel, ApprovalModel, AgentMessageModel
 from backend.app.database.workforce_models import WorkforceTaskTelemetryModel, WorkforceTaskEvaluationModel
 from backend.app.agents.registry import GLOBAL_REGISTRY
+from backend.app.engine.fact_verifier import FactVerificationService
+from backend.app.engine.storyboard_director import StoryboardDirector, VISUAL_STYLES, select_creative_style
+from backend.app.media.tts_engine import DEFAULT_VOICE
 
 LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +38,278 @@ class WorkflowOrchestrator:
             except Exception as exc:
                 LOGGER.warning("Broadcast listener error: %s", exc)
 
-    async def create_project_from_ceo_prompt(self, ceo_prompt: str) -> Dict[str, Any]:
+    @staticmethod
+    def _plan_path(project_id: str) -> Path:
+        p = PROJECTS_DIR / project_id / "production_plan.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def load_production_plan(self, project_id: str) -> Dict[str, Any]:
+        p = self._plan_path(project_id)
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
+        return {}
+
+    def save_production_plan(self, project_id: str, plan: Dict[str, Any]) -> Path:
+        plan["updated_at"] = datetime.utcnow().isoformat()
+        p = self._plan_path(project_id)
+        p.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+        return p
+
+    async def create_project_from_draft(
+        self,
+        title: str,
+        draft_text: Optional[str] = None,
+        script_json: Optional[Dict[str, Any]] = None,
+        filename: str = "",
+        topic: str = "",
+        target_duration_minutes: float = 7.5,
+        voice: str = DEFAULT_VOICE,
+        visual_style: str = "educational_documentary",
+        body_only: bool = True,
+        run_research: bool = True,
+        project_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Creates a production project directly from a user-supplied draft script
+        (`.txt`, `.md`, pasted text, or structured JSON), bypassing LLM script
+        generation while still running research (optional), factual verification,
+        and StoryboardDirector with nested `visual_beats` pacing.
+        """
+        import re as _re
+        from backend.app.engine.draft_script_parser import parse_user_draft_script
+        from backend.app.engine.research_service import ResearchService
+
+        clean_title = (title or "").strip() or (script_json or {}).get("title") or "Custom Draft Video"
+        script = parse_user_draft_script(
+            title=clean_title,
+            draft_text=draft_text,
+            script_json=script_json,
+            filename=filename,
+        )
+        effective_topic = (topic or "").strip() or script["title"]
+        if project_id:
+            clean_pid = project_id.strip()
+            if not _re.fullmatch(r"[A-Za-z0-9_-]{4,64}", clean_pid):
+                raise ValueError("Invalid project_id format (use 4-64 alphanumeric, '-' or '_' chars).")
+            if (PROJECTS_DIR / clean_pid / "master_16x9.mp4").exists():
+                raise ValueError(f"Project '{clean_pid}' already has a rendered master; refusing to overwrite.")
+            project_id = clean_pid
+        else:
+            project_id = f"proj_{uuid.uuid4().hex[:8]}"
+        timestamp = datetime.utcnow()
+        style_key = visual_style if visual_style in VISUAL_STYLES else "educational_documentary"
+
+        if run_research:
+            try:
+                research = await ResearchService().research(effective_topic)
+            except Exception as exc:
+                LOGGER.warning("Draft research skipped (%s)", exc)
+                research = {
+                    "topic": effective_topic,
+                    "retrieval_status": "unavailable",
+                    "verified": False,
+                    "sources": [],
+                    "verified_facts": [],
+                    "error": str(exc),
+                }
+        else:
+            research = {
+                "topic": effective_topic,
+                "retrieval_status": "skipped_user_draft",
+                "verified": False,
+                "sources": [],
+                "verified_facts": [],
+            }
+
+        fv = await FactVerificationService().verify(script, research)
+        storyboard = StoryboardDirector().build_storyboard(
+            script=script,
+            research=research,
+            visual_style=style_key,
+        )
+
+        # Persist research & factual reports inside project directory
+        pdir = PROJECTS_DIR / project_id
+        pdir.mkdir(parents=True, exist_ok=True)
+        (pdir / "research_manifest.json").write_text(json.dumps(research, indent=2), encoding="utf-8")
+        (pdir / "factual_verification_report.json").write_text(json.dumps(fv, indent=2), encoding="utf-8")
+
+        plan = {
+            "project_id": project_id,
+            "title": script["title"][:250],
+            "prompt": f"User-supplied draft script: {script['title']}",
+            "source_filename": filename or None,
+            "target_duration_minutes": float(target_duration_minutes or round(storyboard["estimated_total_duration_seconds"] / 60.0, 2)),
+            "voice": voice or DEFAULT_VOICE,
+            "visual_style": style_key,
+            "body_only": bool(body_only),
+            "render_reel": not bool(body_only),
+            "require_preproduction_approval": True,
+            "research": research,
+            "script": script,
+            "factual_verification": fv,
+            "storyboard": storyboard,
+            "demo_recordings": {},
+            "screenshot_demos": {},
+            "approvals": {
+                "research": "pending",
+                "script": "pending",
+                "storyboard": "pending",
+            },
+            "revision_history": [{
+                "action": "created_from_user_draft",
+                "filename": filename or "pasted_text",
+                "word_count": script["total_word_count"],
+                "scenes_count": len(script["scenes"]),
+                "beats_count": storyboard.get("total_visual_beats"),
+                "timestamp": timestamp.isoformat(),
+            }],
+            "created_at": timestamp.isoformat(),
+        }
+        self.save_production_plan(project_id, plan)
+
+        task_defs = [
+            {
+                "id": f"{project_id}_t1_research",
+                "title": "Research UiPath Topic & Technical Specs",
+                "department": "Documentation & Campus",
+                "assigned_agent_id": "jiya_research",
+                "status": "completed",
+                "permission_level": 1,
+                "dependencies": [],
+                "input_data": {"topic": effective_topic, "source": "user_draft_workflow"},
+                "output_data": {"retrieval_status": research.get("retrieval_status"), "sources_count": len(research.get("sources") or [])},
+            },
+            {
+                "id": f"{project_id}_t2_script",
+                "title": "Import & Structure User Draft Script",
+                "department": "Media & Creative",
+                "assigned_agent_id": "shrinithi_script",
+                "status": "completed",
+                "permission_level": 2,
+                "dependencies": [f"{project_id}_t1_research"],
+                "input_data": {"source": "user_supplied_draft", "filename": filename or "pasted_text"},
+                "output_data": {
+                    "script_source": "user_supplied_draft",
+                    "scenes_count": len(script["scenes"]),
+                    "total_word_count": script["total_word_count"],
+                    "total_visual_beats": storyboard.get("total_visual_beats"),
+                },
+            },
+            {
+                "id": f"{project_id}_t3_render",
+                "title": "Synthesize Audio & Render 16:9 Master Video",
+                "department": "Media & Creative",
+                "assigned_agent_id": "darshan_director",
+                "status": "pending",
+                "permission_level": 2,
+                "dependencies": [f"{project_id}_t2_script"],
+                "input_data": {"project_id": project_id, "body_only": bool(body_only)},
+                "output_data": {},
+            },
+            {
+                "id": f"{project_id}_t4_thumbnail",
+                "title": "Generate 1280x720 YouTube Thumbnail",
+                "department": "Media & Creative",
+                "assigned_agent_id": "vaishnavi_design",
+                "status": "pending",
+                "permission_level": 2,
+                "dependencies": [f"{project_id}_t2_script"],
+                "input_data": {"project_id": project_id, "title": script["title"]},
+                "output_data": {},
+            },
+            {
+                "id": f"{project_id}_t5_reel",
+                "title": "Adapt 16:9 Master to 9:16 Vertical Reel",
+                "department": "Media & Creative",
+                "assigned_agent_id": "shreyank_editor",
+                "status": "completed" if body_only else "pending",
+                "permission_level": 2,
+                "dependencies": [f"{project_id}_t3_render"],
+                "input_data": {"skipped_body_only": bool(body_only)},
+                "output_data": {"skipped": True, "reason": "body_only_youtube_mode"} if body_only else {},
+            },
+            {
+                "id": f"{project_id}_t6_quality_review",
+                "title": "Quality & Compliance Inspection",
+                "department": "Documentation & Campus",
+                "assigned_agent_id": "srijana_quality",
+                "status": "pending",
+                "permission_level": 2,
+                "dependencies": [f"{project_id}_t3_render", f"{project_id}_t4_thumbnail"],
+                "input_data": {},
+                "output_data": {},
+            },
+            {
+                "id": f"{project_id}_t7_ceo_approval",
+                "title": "Release Gate: Ready for Manual Upload",
+                "department": "Media & Creative",
+                "assigned_agent_id": "darshan_director",
+                "status": "pending",
+                "permission_level": 3,
+                "dependencies": [f"{project_id}_t6_quality_review"],
+                "input_data": {},
+                "output_data": {},
+            },
+        ]
+
+        async with AsyncSessionLocal() as session:
+            session.add(
+                ProjectModel(
+                    id=project_id,
+                    title=script["title"][:250],
+                    description=f"User-supplied draft script ({script['total_word_count']} words, {len(script['scenes'])} sections)",
+                    status="in_progress",
+                    target_platform="youtube_landscape" if body_only else "youtube_and_instagram",
+                    meta={
+                        "source": "user_supplied_draft",
+                        "body_only": bool(body_only),
+                        "voice": voice or DEFAULT_VOICE,
+                        "visual_style": style_key,
+                        "require_preproduction_approval": True,
+                    },
+                )
+            )
+            for t in task_defs:
+                session.add(
+                    TaskModel(
+                        id=t["id"],
+                        project_id=project_id,
+                        title=t["title"],
+                        department=t["department"],
+                        assigned_agent_id=t["assigned_agent_id"],
+                        status=t["status"],
+                        permission_level=t["permission_level"],
+                        dependencies=t["dependencies"],
+                        input_data=t["input_data"],
+                        output_data=t["output_data"],
+                    )
+                )
+            await session.commit()
+
+        await self.broadcast("project_created", {"project_id": project_id, "title": script["title"], "source": "user_draft"})
+        return {
+            "project_id": project_id,
+            "title": script["title"],
+            "status": "awaiting_preproduction_approval",
+            "script_source": "user_supplied_draft",
+            "total_scenes": len(script["scenes"]),
+            "total_visual_beats": storyboard.get("total_visual_beats"),
+            "total_word_count": script["total_word_count"],
+            "estimated_duration_seconds": storyboard.get("estimated_total_duration_seconds"),
+            "body_only": bool(body_only),
+            "plan": plan,
+        }
+
+    async def create_project_from_ceo_prompt(
+        self,
+        ceo_prompt: str,
+        target_duration_minutes: float = 7.5,
+        voice: str = DEFAULT_VOICE,
+        visual_style: str = "autonomia_dark",
+        require_preproduction_approval: bool = False,
+    ) -> Dict[str, Any]:
         """
         Receives natural language command from CEO via ORBI,
         decomposes it into a project with hierarchical task dependencies.
@@ -117,6 +394,30 @@ class WorkflowOrchestrator:
             }
         ]
 
+        style_key = visual_style if visual_style in VISUAL_STYLES else "autonomia_dark"
+        plan = {
+            "project_id": project_id,
+            "title": ceo_prompt[:250],
+            "prompt": ceo_prompt,
+            "target_duration_minutes": float(target_duration_minutes),
+            "voice": voice or DEFAULT_VOICE,
+            "visual_style": style_key,
+            "require_preproduction_approval": bool(require_preproduction_approval),
+            "research": None,
+            "script": None,
+            "factual_verification": None,
+            "storyboard": None,
+            "demo_recordings": {},
+            "approvals": {
+                "research": "pending",
+                "script": "pending",
+                "storyboard": "pending",
+            },
+            "revision_history": [],
+            "created_at": timestamp.isoformat(),
+        }
+        self.save_production_plan(project_id, plan)
+
         async with AsyncSessionLocal() as session:
             project = ProjectModel(
                 id=project_id,
@@ -124,7 +425,13 @@ class WorkflowOrchestrator:
                 description=f"Initiated by CEO: '{ceo_prompt}'",
                 status="in_progress",
                 target_platform="youtube_and_instagram",
-                meta={"ceo_instruction": ceo_prompt}
+                meta={
+                    "ceo_instruction": ceo_prompt,
+                    "target_duration_minutes": float(target_duration_minutes),
+                    "voice": voice or DEFAULT_VOICE,
+                    "visual_style": style_key,
+                    "require_preproduction_approval": bool(require_preproduction_approval),
+                }
             )
             session.add(project)
 
@@ -157,8 +464,22 @@ class WorkflowOrchestrator:
         }
 
     async def run_project_pipeline(self, project_id: str):
-        """Asynchronous execution loop traversing tasks by dependency order."""
-        context_accumulator: Dict[str, Any] = {}
+        """Asynchronous resumable execution loop traversing tasks by dependency order."""
+        plan = self.load_production_plan(project_id)
+        context_accumulator: Dict[str, Any] = {
+            "voice": plan.get("voice") or DEFAULT_VOICE,
+            "visual_style": plan.get("visual_style") or "autonomia_dark",
+            "target_duration_minutes": float(plan.get("target_duration_minutes") or 7.5),
+        }
+        if plan.get("research"):
+            context_accumulator.update(plan["research"])
+            context_accumulator["research"] = plan["research"]
+        if plan.get("script"):
+            context_accumulator["script"] = plan["script"]
+        if plan.get("factual_verification"):
+            context_accumulator["factual_verification"] = plan["factual_verification"]
+        if plan.get("storyboard"):
+            context_accumulator["storyboard"] = plan["storyboard"]
 
         while True:
             async with AsyncSessionLocal() as session:
@@ -166,6 +487,11 @@ class WorkflowOrchestrator:
                 stmt = select(TaskModel).where(TaskModel.project_id == project_id)
                 res = await session.execute(stmt)
                 tasks: List[TaskModel] = res.scalars().all()
+
+                # Hydrate completed outputs into context so resumes never repeat finished work
+                for done_t in tasks:
+                    if done_t.status == "completed" and isinstance(done_t.output_data, dict):
+                        context_accumulator.update(done_t.output_data)
 
                 all_done = True
                 ready_tasks = []
@@ -179,6 +505,28 @@ class WorkflowOrchestrator:
                         deps_satisfied = all(dep in completed_ids for dep in (t.dependencies or []))
                         if deps_satisfied and t.status == "pending":
                             ready_tasks.append(t)
+
+                # Pre-production approval gate before expensive rendering starts
+                plan = self.load_production_plan(project_id)
+                if plan.get("require_preproduction_approval"):
+                    approvals = plan.get("approvals") or {}
+                    all_preprod_approved = (
+                        approvals.get("research") == "approved"
+                        and approvals.get("script") == "approved"
+                        and approvals.get("storyboard") == "approved"
+                    )
+                    render_ready = [t for t in ready_tasks if t.id.endswith("_t3_render") or t.id.endswith("_t4_thumbnail")]
+                    if render_ready and not all_preprod_approved and plan.get("script"):
+                        proj = (await session.execute(select(ProjectModel).where(ProjectModel.id == project_id))).scalar_one_or_none()
+                        if proj:
+                            proj.status = "awaiting_preproduction_approval"
+                            await session.commit()
+                        await self.broadcast("preproduction_approval_required", {
+                            "project_id": project_id,
+                            "approvals": approvals,
+                            "factual_status": (plan.get("factual_verification") or {}).get("status"),
+                        })
+                        break
 
                 if all_done:
                     # Mark project completed
@@ -227,8 +575,13 @@ class WorkflowOrchestrator:
 
                     task_start_time = datetime.utcnow()
 
-                    # Prepare merged input
-                    input_payload = {**t.input_data, **context_accumulator, "task_id": t.id, "title": t.title, "project_id": project_id}
+                    # Prepare merged input (respect body_only / render_reel flags from production plan)
+                    plan_now = self.load_production_plan(project_id)
+                    plan_flags = {
+                        "body_only": bool(plan_now.get("body_only", True)),
+                        "render_reel": bool(plan_now.get("render_reel", False)),
+                    }
+                    input_payload = {**t.input_data, **context_accumulator, **plan_flags, "task_id": t.id, "title": t.title, "project_id": project_id}
                     run_result = await agent.run(input_payload)
                     task_finish_time = datetime.utcnow()
                     exec_duration = max(0.05, (task_finish_time - task_start_time).total_seconds())
@@ -252,10 +605,48 @@ class WorkflowOrchestrator:
 
                         t.status = "completed"
 
-                        # Record Workforce Telemetry and Evaluation
-                        task_tokens = 950
-                        task_cost = 0.0015 * (task_tokens / 1000.0)
-                        
+                        # Persist research, factual verification, and dynamic storyboard into production_plan.json
+                        if "research" in t.id:
+                            plan = self.load_production_plan(project_id)
+                            plan["research"] = t.output_data
+                            self.save_production_plan(project_id, plan)
+                            context_accumulator["research"] = t.output_data
+                        elif "script" in t.id:
+                            plan = self.load_production_plan(project_id)
+                            script_obj = t.output_data.get("script") or {}
+                            plan["script"] = script_obj
+                            research_obj = plan.get("research") or context_accumulator.get("research") or {}
+                            try:
+                                fv = await FactVerificationService().verify(script_obj, research_obj)
+                            except Exception as fv_exc:
+                                fv = {
+                                    "status": "failed",
+                                    "critical_error_count": 0,
+                                    "approval_allowed": True,
+                                    "error": str(fv_exc),
+                                }
+                            resolved_style = plan.get("visual_style") or select_creative_style(
+                                plan.get("prompt") or script_obj.get("title") or ""
+                            )
+                            sb = StoryboardDirector().build_storyboard(
+                                script_obj,
+                                research=research_obj,
+                                visual_style=resolved_style,
+                                demo_recordings=plan.get("demo_recordings") or {},
+                            )
+                            plan["factual_verification"] = fv
+                            plan["storyboard"] = sb
+                            self.save_production_plan(project_id, plan)
+                            context_accumulator["factual_verification"] = fv
+                            context_accumulator["storyboard"] = sb
+
+                        # Record Workforce Telemetry and Evaluation from actual reported usage (never fabricated)
+                        llm_usage = run_result.get("llm_usage")
+                        model_name = llm_usage.get("model_name") if llm_usage else None
+                        prompt_tokens = int(llm_usage.get("prompt_tokens") or 0) if llm_usage else 0
+                        completion_tokens = int(llm_usage.get("completion_tokens") or 0) if llm_usage else 0
+                        task_cost = float(llm_usage.get("cost_usd") or 0.0) if llm_usage else 0.0
+
                         telem = WorkforceTaskTelemetryModel(
                             id=f"telem_{t.id}",
                             task_id=t.id,
@@ -266,9 +657,9 @@ class WorkflowOrchestrator:
                             completed_at=task_finish_time,
                             approval_wait_seconds=0.0,
                             execution_duration_seconds=exec_duration,
-                            model_name="nvidia/nemotron-3-ultra-550b-a55b",
-                            prompt_tokens=int(task_tokens * 0.6),
-                            completion_tokens=int(task_tokens * 0.4),
+                            model_name=model_name,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
                             cost_usd=task_cost,
                             status="completed",
                             retry_count=t.retry_count or 0,
@@ -397,6 +788,12 @@ class WorkflowOrchestrator:
                         t.status = "failed"
                         t.error_message = run_result.get("error", "Unknown agent failure")
                         
+                        llm_usage = run_result.get("llm_usage")
+                        model_name = llm_usage.get("model_name") if llm_usage else None
+                        prompt_tokens = int(llm_usage.get("prompt_tokens") or 0) if llm_usage else 0
+                        completion_tokens = int(llm_usage.get("completion_tokens") or 0) if llm_usage else 0
+                        task_cost = float(llm_usage.get("cost_usd") or 0.0) if llm_usage else 0.0
+
                         telem = WorkforceTaskTelemetryModel(
                             id=f"telem_{t.id}",
                             task_id=t.id,
@@ -407,7 +804,10 @@ class WorkflowOrchestrator:
                             completed_at=task_finish_time,
                             approval_wait_seconds=0.0,
                             execution_duration_seconds=exec_duration,
-                            model_name="nvidia/nemotron-3-ultra-550b-a55b",
+                            model_name=model_name,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            cost_usd=task_cost,
                             status="failed",
                             retry_count=t.retry_count or 0,
                             failure_category="agent_error",
@@ -509,6 +909,28 @@ class WorkflowOrchestrator:
         })
 
         return {"approval_id": approval_id, "status": approval.status}
+
+    async def resume_project_pipeline(self, project_id: str) -> Dict[str, Any]:
+        """Resumes a paused or failed project without re-running already-completed tasks."""
+        async with AsyncSessionLocal() as session:
+            from sqlalchemy import select
+            tasks = (await session.execute(select(TaskModel).where(TaskModel.project_id == project_id))).scalars().all()
+            if not tasks:
+                return {"error": "Project not found"}
+            reset_count = 0
+            for t in tasks:
+                if t.status in ("failed", "in_progress"):
+                    t.status = "pending"
+                    t.error_message = None
+                    t.retry_count = (t.retry_count or 0) + 1
+                    reset_count += 1
+            proj = (await session.execute(select(ProjectModel).where(ProjectModel.id == project_id))).scalar_one_or_none()
+            if proj:
+                proj.status = "in_progress"
+            await session.commit()
+
+        asyncio.create_task(self.run_project_pipeline(project_id))
+        return {"project_id": project_id, "status": "resumed", "reset_tasks": reset_count}
 
 # Global orchestrator singleton
 GLOBAL_ORCHESTRATOR = WorkflowOrchestrator()

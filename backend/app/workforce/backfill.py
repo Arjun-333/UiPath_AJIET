@@ -109,13 +109,19 @@ async def backfill_historical_task_telemetry():
             completed = t.updated_at or started
             dur = max(0.0, (completed - started).total_seconds())
 
-            # Cost & token attribution
-            tokens = 0
-            cost = 0.0
-            if t.status == "completed":
-                # Average realistic tokens per completed task
-                tokens = 850
-                cost = 0.0015 * (tokens / 1000.0)
+            # Cost & token attribution: do not fabricate historical values when usage was not recorded
+            output_data = t.output_data if isinstance(t.output_data, dict) else {}
+            recorded_usage = output_data.get("llm_usage") if isinstance(output_data.get("llm_usage"), dict) else None
+            if recorded_usage:
+                model_name = recorded_usage.get("model_name")
+                prompt_tokens = int(recorded_usage.get("prompt_tokens") or 0)
+                completion_tokens = int(recorded_usage.get("completion_tokens") or 0)
+                cost = float(recorded_usage.get("cost_usd") or 0.0)
+            else:
+                model_name = None
+                prompt_tokens = 0
+                completion_tokens = 0
+                cost = 0.0
 
             telem = WorkforceTaskTelemetryModel(
                 id=f"telem_{t.id}",
@@ -127,9 +133,9 @@ async def backfill_historical_task_telemetry():
                 completed_at=completed if t.status == "completed" else None,
                 approval_wait_seconds=0.0,
                 execution_duration_seconds=dur,
-                model_name="nvidia/nemotron-3-ultra-550b-a55b",
-                prompt_tokens=int(tokens * 0.6),
-                completion_tokens=int(tokens * 0.4),
+                model_name=model_name,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
                 cost_usd=cost,
                 status=t.status,
                 retry_count=t.retry_count or 0,

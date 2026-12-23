@@ -90,29 +90,92 @@ def sample_project_env(tmp_path):
 # =====================================================================
 
 @pytest.mark.asyncio
-async def test_nemotron_provider_initialization_and_usage_tracking():
-    """Verifies Nemotron 3 Ultra configuration, token telemetry, and fallback."""
-    provider = NemotronLLMProvider()
-    assert provider.model == "nvidia/nemotron-3-ultra-550b-a55b"
-    assert provider.base_url == "https://integrate.api.nvidia.com/v1"
+async def test_nemotron_provider_initialization_and_usage_tracking(monkeypatch):
+    """Verifies Nemotron 3 Ultra configuration, mocked API calls, token telemetry, and fallback."""
+    import httpx
+    from unittest.mock import MagicMock, AsyncMock
+    import backend.app.engine.llm_provider as llm_mod
 
-    # Connection test on unconfigured key
-    conn = await provider.test_connection()
-    assert conn["status"] in ("unconfigured", "connected", "error", "exception")
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
 
-    # Usage tracking initialization
-    usage = LLMFactory.get_nemotron_usage()
-    assert "prompt_tokens" in usage
-    assert "completion_tokens" in usage
-    assert "total_tokens" in usage
-    assert "estimated_cost_usd" in usage
+    # 1. Unconfigured provider falls back to heuristic and reports honest zero-token usage
+    unconf = NemotronLLMProvider(api_key="")
+    assert unconf.model == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert unconf.base_url == "https://integrate.api.nvidia.com/v1"
 
-    # Fallback generation works reliably
-    res = await provider.generate("Create a YouTube script about UiPath Automation", role="scriptwriter")
-    parsed = json.loads(res)
+    conn = await unconf.test_connection()
+    assert conn["status"] == "unconfigured"
+
+    res_fallback = await unconf.generate("Create a YouTube script about UiPath Automation", role="scriptwriter")
+    parsed = json.loads(res_fallback)
     assert "title" in parsed
     assert "scenes" in parsed
     assert len(parsed["scenes"]) >= 5
+    assert unconf.last_usage is not None
+    assert unconf.last_usage["model_name"] == "heuristic-offline"
+    assert unconf.last_usage["prompt_tokens"] == 0
+    assert unconf.last_usage["completion_tokens"] == 0
+    assert unconf.last_usage["cost_usd"] == 0.0
+    assert unconf.last_usage["used_fallback"] is True
+
+    # 2. Configured provider with mocked httpx.AsyncClient (no live network)
+    usage_before = LLMFactory.get_nemotron_usage()
+    mock_ping_resp = MagicMock()
+    mock_ping_resp.status_code = 200
+    mock_ping_resp.json.return_value = {
+        "choices": [{"message": {"content": "PONG"}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 1, "total_tokens": 11},
+    }
+    mock_gen_resp = MagicMock()
+    mock_gen_resp.status_code = 200
+    mock_gen_resp.json.return_value = {
+        "choices": [{"message": {"content": json.dumps({"title": "Mocked", "scenes": [{"scene_number": 1}]})}}],
+        "usage": {"prompt_tokens": 120, "completion_tokens": 80, "total_tokens": 200},
+    }
+
+    mock_client = AsyncMock()
+    mock_client.post.side_effect = [mock_ping_resp, mock_gen_resp]
+    mock_cm = AsyncMock()
+    mock_cm.__aenter__.return_value = mock_client
+    mock_cm.__aexit__.return_value = None
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: mock_cm)
+
+    configured = NemotronLLMProvider(api_key="test-fake-nvidia-key")
+    conn_live = await configured.test_connection()
+    assert conn_live["status"] == "connected"
+    assert conn_live["response"] == "PONG"
+
+    gen_out = await configured.generate("Create a YouTube script about UiPath Queues", role="scriptwriter")
+    assert json.loads(gen_out)["title"] == "Mocked"
+    assert configured.last_usage is not None
+    assert configured.last_usage["model_name"] == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert configured.last_usage["prompt_tokens"] == 120
+    assert configured.last_usage["completion_tokens"] == 80
+    assert configured.last_usage["total_tokens"] == 200
+    assert configured.last_usage["used_fallback"] is False
+    assert configured.last_usage["cost_usd"] == pytest.approx((200 / 1000.0) * llm_mod.ESTIMATED_COST_PER_1K_TOKENS)
+
+    usage_after = LLMFactory.get_nemotron_usage()
+    assert usage_after["prompt_tokens"] == usage_before["prompt_tokens"] + 120
+    assert usage_after["completion_tokens"] == usage_before["completion_tokens"] + 80
+    assert usage_after["total_tokens"] == usage_before["total_tokens"] + 200
+
+    # 3. Network failure falls back cleanly and reports heuristic usage (never Nemotron tokens)
+    mock_fail_client = AsyncMock()
+    mock_fail_client.post.side_effect = httpx.ConnectError("mocked offline")
+    mock_fail_cm = AsyncMock()
+    mock_fail_cm.__aenter__.return_value = mock_fail_client
+    mock_fail_cm.__aexit__.return_value = None
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: mock_fail_cm)
+
+    failing = NemotronLLMProvider(api_key="test-fake-nvidia-key", max_retries=1)
+    fallback_out = await failing.generate("Create a YouTube script about UiPath Selectors", role="scriptwriter")
+    assert "scenes" in json.loads(fallback_out)
+    assert failing.last_usage["model_name"] == "heuristic-offline"
+    assert failing.last_usage["prompt_tokens"] == 0
+    assert failing.last_usage["completion_tokens"] == 0
+    assert failing.last_usage["used_fallback"] is True
 
 
 # =====================================================================
@@ -320,3 +383,253 @@ async def test_autonomous_scene_repair_preserves_unaffected_scenes(tmp_path, mon
     assert updated_manifest["repair_attempts"] == 1
     assert len(updated_manifest["scenes"][1]["generation_history"]) == 1
     assert updated_manifest["scenes"][1]["generation_history"][0]["action"] == "autonomous_repair_rerender"
+
+
+# =====================================================================
+# 4. RESOLUTION, THUMBNAIL & CONFIG PATH REGRESSION TESTS
+# =====================================================================
+
+def test_technical_inspector_resolution_validation(tmp_path, monkeypatch):
+    """Verifies VideoQA accepts 1920x1080 (16:9) and 1080x1920 (9:16), rejects 1280x720 for 16:9."""
+    qa = VideoQAService()
+    video_file = tmp_path / "sample.mp4"
+    video_file.write_bytes(b"\x00" * 2048)
+    monkeypatch.setattr(qa, "full_decode_ok", lambda p: True)
+
+    # 1920x1080 passes for 16:9
+    monkeypatch.setattr(qa, "get_probe_info", lambda p: {
+        "has_video": True, "has_audio": True, "duration": 60.0, "width": 1920, "height": 1080, "fps": 30.0,
+        "video_codec": "h264", "audio_codec": "aac"
+    })
+    defects_16x9, score_16x9 = qa.inspect_technical(video_file, expected_aspect="16:9")
+    assert defects_16x9 == []
+    assert score_16x9 == 100.0
+
+    # 1080x1920 passes for 9:16
+    monkeypatch.setattr(qa, "get_probe_info", lambda p: {
+        "has_video": True, "has_audio": True, "duration": 30.0, "width": 1080, "height": 1920, "fps": 30.0,
+        "video_codec": "h264", "audio_codec": "aac"
+    })
+    defects_9x16, score_9x16 = qa.inspect_technical(video_file, expected_aspect="9:16")
+    assert defects_9x16 == []
+    assert score_9x16 == 100.0
+
+    # 1280x720 triggers resolution mismatch for 16:9
+    monkeypatch.setattr(qa, "get_probe_info", lambda p: {
+        "has_video": True, "has_audio": True, "duration": 60.0, "width": 1280, "height": 720, "fps": 30.0,
+        "video_codec": "h264", "audio_codec": "aac"
+    })
+    defects_bad, score_bad = qa.inspect_technical(video_file, expected_aspect="16:9")
+    assert len(defects_bad) == 1
+    assert "1920x1080" in defects_bad[0]["explanation"]
+    assert score_bad == 80.0
+
+
+def test_inspect_video_recognises_thumbnail_png(tmp_path, monkeypatch):
+    """Verifies VideoQA accepts thumbnail.png (and flags missing thumbnail when neither png nor jpg exists)."""
+    import backend.app.media.video_qa as vqa_module
+    monkeypatch.setattr(vqa_module, "PROJECTS_DIR", tmp_path)
+
+    proj_id = "thumb_check_proj"
+    proj_dir = tmp_path / proj_id
+    proj_dir.mkdir(parents=True)
+    manifest = {
+        "project_id": proj_id,
+        "title": "Thumb Check",
+        "status": "draft",
+        "total_duration": 10.0,
+        "repair_attempts": 0,
+        "scenes": [
+            {"scene_id": "s1", "scene_number": 1, "duration": 4.0, "start_timestamp": 0.0, "end_timestamp": 4.0},
+            {"scene_id": "s2", "scene_number": 2, "duration": 3.0, "start_timestamp": 4.0, "end_timestamp": 7.0},
+            {"scene_id": "s3", "scene_number": 3, "duration": 3.0, "start_timestamp": 7.0, "end_timestamp": 10.0},
+        ],
+    }
+    (proj_dir / "production_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    qa = VideoQAService()
+    monkeypatch.setattr(qa, "inspect_technical", lambda *a, **kw: ([], 100.0))
+    monkeypatch.setattr(qa, "inspect_visuals", lambda *a, **kw: ([], 100.0))
+    monkeypatch.setattr(qa, "inspect_audio", lambda *a, **kw: ([], 100.0))
+    monkeypatch.setattr(qa, "inspect_subtitles", lambda *a, **kw: ([], 100.0))
+    monkeypatch.setattr(qa, "inspect_story", lambda *a, **kw: ([], 100.0))
+
+    # Missing both -> flags defect
+    report_missing = qa.inspect_video(proj_id)
+    assert report_missing["score_breakdown"]["branding_presentation"] == 70.0
+    assert any("thumbnail" in d["explanation"].lower() for d in report_missing["defects"])
+
+    # With thumbnail.png -> passes branding check
+    (proj_dir / "thumbnail.png").write_bytes(b"PNG")
+    report_png = qa.inspect_video(proj_id)
+    assert report_png["score_breakdown"]["branding_presentation"] == 95.0
+    assert not any("thumbnail" in d["explanation"].lower() for d in report_png["defects"])
+
+
+@pytest.mark.asyncio
+async def test_config_based_asset_paths(monkeypatch, tmp_path):
+    """Verifies media modules resolve assets from config.ASSETS_DIR instead of hardcoded desktop paths."""
+    import backend.app.config as cfg
+    import backend.app.media.video_renderer as vr
+    import backend.app.agents.departments as dept
+
+    assert vr.AURI_WORKING_GIF == cfg.ASSETS_DIR / "sprites" / "auri" / "orbi_working.gif"
+    assert "/home/arjun/Desktop/PROJECTS/" not in str(vr.AURI_WORKING_GIF)
+
+    captured = {}
+
+    class DummyThumbGen:
+        def create_thumbnail(self, title, subtitle, output_path, mascot_path=None):
+            captured["mascot_path"] = mascot_path
+            captured["output_path"] = output_path
+            return output_path
+
+    monkeypatch.setattr(dept, "PROJECTS_DIR", tmp_path)
+    agent = dept.VaishnaviDesignAgent()
+    agent.generator = DummyThumbGen()
+    res = await agent.execute({"project_id": "p1", "title": "Test Title"})
+
+    assert captured["mascot_path"] == cfg.ASSETS_DIR / "branding" / "auri_mascot_clean.jpg"
+    assert "/home/arjun/Desktop/PROJECTS/" not in str(captured["mascot_path"])
+    assert captured["output_path"] == tmp_path / "p1" / "thumbnail.png"
+    assert res["thumbnail"].endswith("thumbnail.png")
+
+
+# =====================================================================
+# 5. NEMOTRON HARDENING REGRESSION TESTS
+# =====================================================================
+
+def test_env_loading_and_provider_selection(tmp_path, monkeypatch):
+    """Verifies .env loading honors override=False and LLMFactory respects LLM_PROVIDER."""
+    from dotenv import load_dotenv
+    import backend.app.config as cfg
+
+    assert cfg.NEMOTRON_MAX_TOKENS == 8192
+
+    fake_env = tmp_path / ".env"
+    fake_env.write_text("TEST_AUTONOMIA_NEW=loaded\nTEST_AUTONOMIA_KEEP=from_file\n", encoding="utf-8")
+    monkeypatch.delenv("TEST_AUTONOMIA_NEW", raising=False)
+    monkeypatch.setenv("TEST_AUTONOMIA_KEEP", "from_shell")
+    load_dotenv(fake_env, override=False)
+    assert os.getenv("TEST_AUTONOMIA_NEW") == "loaded"
+    assert os.getenv("TEST_AUTONOMIA_KEEP") == "from_shell"
+
+    monkeypatch.setenv("LLM_PROVIDER", "nemotron")
+    assert isinstance(LLMFactory.get_provider(), NemotronLLMProvider)
+
+    monkeypatch.setenv("LLM_PROVIDER", "heuristic")
+    assert isinstance(LLMFactory.get_provider(), HeuristicLLMProvider)
+
+
+@pytest.mark.asyncio
+async def test_nemotron_max_tokens_null_content_truncation_and_redaction(monkeypatch):
+    """Verifies max_tokens defaults/overrides, null content, truncation, invalid JSON, and secret redaction."""
+    import httpx
+    from unittest.mock import MagicMock, AsyncMock
+    import backend.app.engine.llm_provider as llm_mod
+
+    fake_secret = "nvapi-SUPER-SECRET-TEST-KEY-98765"
+    captured_payloads = []
+
+    def _make_client_cm(responses):
+        resp_iter = iter(responses)
+        mock_client = AsyncMock()
+
+        async def _fake_post(url, headers=None, json=None):
+            captured_payloads.append(json)
+            return next(resp_iter)
+
+        mock_client.post.side_effect = _fake_post
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_client
+        mock_cm.__aexit__.return_value = None
+        return mock_cm
+
+    def _resp(status_code, body=None, text=""):
+        r = MagicMock()
+        r.status_code = status_code
+        r.text = text
+        r.json.return_value = body or {}
+        return r
+
+    # 1. Default max_tokens=8192 and test_connection uses max_tokens=128
+    provider = NemotronLLMProvider(api_key=fake_secret, max_retries=1)
+    assert provider.max_tokens == 8192
+
+    # test_connection with null content must NOT report "connected"
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: _make_client_cm([
+        _resp(200, {
+            "choices": [{"message": {"content": None}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 20, "completion_tokens": 128, "total_tokens": 148},
+        })
+    ]))
+    conn_null = await provider.test_connection()
+    assert conn_null["status"] == "error"
+    assert "null" in conn_null["error"].lower()
+    assert captured_payloads[-1]["max_tokens"] == 128
+
+    # 2. generate() with null content falls back transparently
+    stats_before = LLMFactory.get_nemotron_usage()
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: _make_client_cm([
+        _resp(200, {
+            "choices": [{"message": {"content": None}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+        })
+    ]))
+    await provider.generate("Explain queues", role="scriptwriter")
+    assert captured_payloads[-1]["max_tokens"] == 8192
+    assert provider.last_usage["used_fallback"] is True
+    assert provider.last_usage["model_name"] == "heuristic-offline"
+    assert "empty or null" in provider.last_usage["fallback_reason"].lower()
+    assert LLMFactory.get_nemotron_usage()["successful_requests"] == stats_before["successful_requests"]
+
+    # 3. Truncated response (finish_reason=length) with per-call max_tokens override
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: _make_client_cm([
+        _resp(200, {
+            "choices": [{"message": {"content": '{"title": "Partial'}, "finish_reason": "length"}],
+            "usage": {
+                "prompt_tokens": 50, "completion_tokens": 256, "total_tokens": 306,
+                "completion_tokens_details": {"reasoning_tokens": 200},
+            },
+        })
+    ]))
+    await provider.generate("Create a script", role="scriptwriter", max_tokens=256)
+    assert captured_payloads[-1]["max_tokens"] == 256
+    assert provider.last_usage["used_fallback"] is True
+    assert provider.last_usage["finish_reason"] == "length"
+    assert provider.last_usage["reasoning_tokens"] == 200
+    assert "truncated" in provider.last_usage["fallback_reason"].lower()
+
+    # 4. Incomplete/invalid JSON with finish_reason=stop triggers fallback
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: _make_client_cm([
+        _resp(200, {
+            "choices": [{"message": {"content": '{"title": "Broken JSON'}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 30, "completion_tokens": 10, "total_tokens": 40},
+        })
+    ]))
+    await provider.generate("Create a script", role="scriptwriter")
+    assert provider.last_usage["used_fallback"] is True
+    assert "json" in provider.last_usage["fallback_reason"].lower()
+
+    # 5. Valid fenced JSON succeeds with used_fallback=False
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: _make_client_cm([
+        _resp(200, {
+            "choices": [{"message": {"content": '```json\n{"title": "OK", "scenes": []}\n```'}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 40, "completion_tokens": 20, "total_tokens": 60},
+        })
+    ]))
+    ok_out = await provider.generate("Create a script", role="scriptwriter")
+    assert "OK" in ok_out
+    assert provider.last_usage["used_fallback"] is False
+    assert provider.last_usage["model_name"] == llm_mod.NemotronLLMProvider().model
+    assert provider.last_usage["finish_reason"] == "stop"
+
+    # 6. API error echoing secret key is redacted in telemetry
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: _make_client_cm([
+        _resp(401, text=f"Unauthorized for key {fake_secret}")
+    ]))
+    await provider.generate("Create a script", role="scriptwriter")
+    assert provider.last_usage["used_fallback"] is True
+    assert fake_secret not in (provider.last_usage["error"] or "")
+    assert "[REDACTED]" in (provider.last_usage["error"] or "")
+    assert fake_secret not in (LLMFactory.get_nemotron_usage()["last_error"] or "")

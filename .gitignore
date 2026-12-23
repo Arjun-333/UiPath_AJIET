@@ -8,5 +8,12 @@ reports/*.xlsx
 data/*.db-*
 data/certificates/
 data/projects/
+data/archetype_previews/
+data/browser_validation*/
+data/reusable_ai_assets/
+data/reusable_seed_origin/
+data/mpr_tests_*.json
+data/three_video_validation_*.json
+AUTONOMIA_YOUTUBE_REVIEW_PACKAGE.zip
 screenshots/
 frontend/node_modules/

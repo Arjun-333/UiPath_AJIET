@@ -16,7 +16,7 @@ from backend.app.agents.base import BaseAgent
 from backend.app.engine.llm_provider import LLMFactory
 from backend.app.media.video_renderer import VideoRenderer
 from backend.app.media.thumbnail_generator import ThumbnailGenerator
-from backend.app.config import PROJECTS_DIR
+from backend.app.config import PROJECTS_DIR, ASSETS_DIR
 
 # --- FLOOR 0: EXECUTIVE MANAGEMENT ---
 
@@ -91,12 +91,25 @@ class DarshanDirectorAgent(BaseAgent):
         project_id = task_context.get("project_id", "autonomia_proj")
         script_data = task_context.get("script", {})
         out_dir = PROJECTS_DIR / project_id
-        rendered_assets = await self.renderer.render_project_video(project_id, script_data, out_dir)
+        rendered_assets = await self.renderer.render_project_video(
+            project_id,
+            script_data,
+            out_dir,
+            voice=task_context.get("voice"),
+            visual_style=task_context.get("visual_style"),
+            storyboard=task_context.get("storyboard"),
+            research=task_context.get("research"),
+            factual_verification=task_context.get("factual_verification"),
+            render_reel=bool(task_context.get("render_reel", False)),
+            body_only=bool(task_context.get("body_only", True)),
+        )
         return rendered_assets
 
 
 class ShrinithiScriptAgent(BaseAgent):
     """Shrinithi: Lead Scriptwriter & Content Strategist."""
+    WORDS_PER_MINUTE = 148.0
+
     def __init__(self):
         super().__init__(
             agent_id="shrinithi_script",
@@ -110,18 +123,159 @@ class ShrinithiScriptAgent(BaseAgent):
         )
         self.llm = LLMFactory.get_provider()
 
+    @classmethod
+    def _estimate_duration(cls, narration: str) -> tuple[int, float]:
+        words = len((narration or "").split())
+        dur = round(max(4.0, (words / cls.WORDS_PER_MINUTE) * 60.0), 2)
+        return words, dur
+
     async def execute(self, task_context: Dict[str, Any]) -> Dict[str, Any]:
-        prompt = task_context.get("prompt", "UiPath Document Understanding")
+        prompt = task_context.get("prompt") or task_context.get("topic") or "UiPath Document Understanding"
+        target_minutes = float(task_context.get("target_duration_minutes") or 7.5)
+        target_words = max(180, int(round(target_minutes * self.WORDS_PER_MINUTE)))
+        sources = task_context.get("sources") or []
+        verified_facts = task_context.get("verified_facts") or []
+        terminology = task_context.get("terminology") or []
+        practical_examples = task_context.get("practical_examples") or []
+        common_misconceptions = task_context.get("common_misconceptions") or []
+        feedback = str(task_context.get("revision_feedback") or "").strip()
+
         system_prompt = (
             "You are Shrinithi, Lead Scriptwriter for UiPath Community AJIET. "
-            "Return ONLY valid JSON with keys 'title' and 'scenes' (6 scenes). "
-            "Target a ~5-minute YouTube tutorial (~750 spoken words total, ~125 words per scene). "
-            "Each scene must include: scene_number, chapter, title, visual_type "
-            "(one of: challenge_comparison, studio_ide_walkthrough, workflow_sequence_builder, "
-            "variables_data_manager, live_execution_console, deployment_outro), steps (3-4 short bullets), and narration."
+            f"Write an engaging, technically accurate {target_minutes:.1f}-minute YouTube tutorial "
+            f"targeting approximately {target_words} spoken words total (about 130-160 words per scene across 7-9 scenes). "
+            "Include: compelling hook/intro, progressive concept explanations, practical examples, "
+            "demonstration cues where software interaction helps, smooth transitions, and a concise conclusion. "
+            "Ground all technical claims strictly in the provided research facts and cite exact source_ids (e.g. ['S1']). "
+            "NEVER introduce internal AI agent names or roles in narration or on-screen text (do NOT say 'I am Shrinithi' or 'scriptwriter'). "
+            "NEVER put writer stage directions (like 'Describe...', 'Explain...', 'Mention...', 'Debunk...') in 'steps' or 'on_screen_text' — write crisp viewer-facing takeaways only. "
+            "Never invent URLs, fake UI actions, or non-existent UiPath features (e.g., UiPath queues do not have a separate dead-letter queue entity; Set Transaction Status accepts Successful or Failed, and retries occur on ApplicationException via Max # of retries). "
+            "Return ONLY valid JSON with keys 'title', 'target_audience', "
+            "'target_duration_minutes', and 'scenes'. Each scene must include: scene_id, scene_number, chapter, title, "
+            "narration, visual_type (one of: title_hook, concept_diagram, architecture_flow, comparison_matrix, "
+            "code_or_xml_walkthrough, step_timeline, data_metrics_chart, demo_recording_pip, key_takeaways_outro), "
+            "visual_description, on_screen_text (3-4 concise viewer-facing strings), steps (3-4 short viewer-facing bullets), "
+            "animation_instructions, demo_required (bool), demo_instructions (string), source_ids (list of strings), audio_cue."
         )
-        script_raw = await self.llm.generate(prompt, system_prompt=system_prompt, role="scriptwriter")
-        script_data = json.loads(script_raw) if isinstance(script_raw, str) and script_raw.startswith("{") else {}
+
+        research_bundle = {
+            "topic": prompt,
+            "target_duration_minutes": target_minutes,
+            "target_spoken_words": target_words,
+            "sources": [{"source_id": s.get("source_id"), "title": s.get("title"), "url": s.get("url")} for s in sources],
+            "verified_facts": verified_facts,
+            "terminology": terminology,
+            "practical_examples": practical_examples,
+            "common_misconceptions": common_misconceptions,
+        }
+        if feedback:
+            research_bundle["revision_feedback"] = feedback
+
+        def _parse_and_normalize(raw_str: str, source_url_map: Dict[str, str]) -> tuple[Dict[str, Any], List[Dict[str, Any]], int, float]:
+            parsed_obj: Dict[str, Any] = {}
+            if isinstance(raw_str, str):
+                cand = raw_str.strip()
+                if cand.startswith("```"):
+                    cand = "\n".join(cand.splitlines()[1:-1]).strip()
+                if cand.startswith("{"):
+                    parsed_obj = json.loads(cand)
+            scenes_out: List[Dict[str, Any]] = []
+            wc_total = 0
+            dur_total = 0.0
+            for idx, sc in enumerate(parsed_obj.get("scenes") or []):
+                sc_id = sc.get("scene_id") or f"scene_{idx + 1:02d}"
+                narration = str(sc.get("narration") or "").strip()
+                wc, est_dur = self._estimate_duration(narration)
+                wc_total += wc
+                dur_total += est_dur
+                sids = [str(x).strip().upper() for x in (sc.get("source_ids") or []) if str(x).strip()]
+                surls = [source_url_map[sid] for sid in sids if sid in source_url_map]
+                steps = sc.get("steps") or sc.get("on_screen_text") or []
+                scenes_out.append({
+                    **sc,
+                    "scene_id": sc_id,
+                    "scene_number": idx + 1,
+                    "word_count": wc,
+                    "estimated_duration": est_dur,
+                    "duration": est_dur,
+                    "steps": steps,
+                    "on_screen_text": sc.get("on_screen_text") or steps,
+                    "visual_description": sc.get("visual_description") or sc.get("chapter") or sc.get("title", ""),
+                    "animation_instructions": sc.get("animation_instructions") or "Progressive element reveal with smooth camera focus.",
+                    "demo_required": bool(sc.get("demo_required", False)),
+                    "demo_instructions": sc.get("demo_instructions") or "",
+                    "source_ids": sids,
+                    "source_urls": surls,
+                    "audio_cue": sc.get("audio_cue") or ("soft_intro_chime" if idx == 0 else "subtle_transition_whoosh"),
+                })
+            return parsed_obj, scenes_out, wc_total, dur_total
+
+        script_raw = await self.llm.generate(
+            json.dumps(research_bundle, indent=2),
+            system_prompt=system_prompt,
+            role="scriptwriter",
+            expect_json=True,
+        )
+        usage = dict(getattr(self.llm, "last_usage", None) or {})
+        used_fallback = bool(usage.get("used_fallback", False)) or usage.get("model_name") == "heuristic-offline"
+        source_url_map = {str(s.get("source_id") or "").upper(): s.get("url", "") for s in sources if s.get("source_id")}
+        parsed, normalized_scenes, total_words, total_duration = _parse_and_normalize(script_raw, source_url_map)
+
+        # Enforce target spoken word count (>= 85% of target) on live LLM runs via 1 expansion pass
+        min_required_words = int(target_words * 0.85)
+        word_count_retry_used = False
+        if not used_fallback and normalized_scenes and total_words < min_required_words:
+            word_count_retry_used = True
+            expand_prompt = json.dumps({
+                "instruction": (
+                    f"The draft script has only {total_words} spoken words, which is below the required "
+                    f"{min_required_words}–{int(target_words * 1.1)} word range for a {target_minutes:.1f}-minute video. "
+                    "Expand EVERY scene's 'narration' thoroughly with concrete, technically accurate explanations, "
+                    "walkthrough reasoning, practical scenarios, and smooth transitions while preserving exact JSON schema, "
+                    "scene count, and verified source_ids. Do NOT add filler or invent unsupported facts."
+                ),
+                "target_spoken_words": target_words,
+                "draft_script": {"title": parsed.get("title"), "scenes": normalized_scenes},
+                "verified_facts": verified_facts,
+                "sources": research_bundle["sources"],
+            }, indent=2)
+            expanded_raw = await self.llm.generate(
+                expand_prompt,
+                system_prompt=system_prompt,
+                role="scriptwriter",
+                expect_json=True,
+            )
+            usage2 = dict(getattr(self.llm, "last_usage", None) or {})
+            used_fallback2 = bool(usage2.get("used_fallback", False)) or usage2.get("model_name") == "heuristic-offline"
+            if not used_fallback2:
+                exp_parsed, exp_scenes, exp_words, exp_dur = _parse_and_normalize(expanded_raw, source_url_map)
+                if exp_scenes and exp_words > total_words:
+                    parsed, normalized_scenes, total_words, total_duration = exp_parsed, exp_scenes, exp_words, exp_dur
+                # Accumulate real billed tokens across both calls
+                if hasattr(self.llm, "last_usage") and usage and usage2:
+                    pt = int(usage.get("prompt_tokens") or 0) + int(usage2.get("prompt_tokens") or 0)
+                    ct = int(usage.get("completion_tokens") or 0) + int(usage2.get("completion_tokens") or 0)
+                    tt = int(usage.get("total_tokens") or 0) + int(usage2.get("total_tokens") or 0)
+                    cost = float(usage.get("cost_usd") or 0.0) + float(usage2.get("cost_usd") or 0.0)
+                    usage = {**usage2, "prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt, "cost_usd": cost}
+                    self.llm.last_usage = usage
+
+        script_data = {
+            "title": parsed.get("title") or f"{prompt} — Technical Tutorial",
+            "target_audience": parsed.get("target_audience") or "Student Developers, Engineers & UiPath Community AJIET",
+            "target_duration_minutes": target_minutes,
+            "target_word_count": target_words,
+            "min_required_words": min_required_words,
+            "meets_word_count_target": total_words >= min_required_words,
+            "word_count_retry_used": word_count_retry_used,
+            "estimated_duration_seconds": round(total_duration, 2),
+            "total_word_count": total_words,
+            "script_source": "heuristic_fallback" if used_fallback else (usage.get("provider") or "unknown"),
+            "used_fallback": used_fallback,
+            "fallback_reason": usage.get("fallback_reason"),
+            "model_name": usage.get("model_name"),
+            "scenes": normalized_scenes,
+        }
         return {"script": script_data}
 
 
@@ -144,7 +298,7 @@ class VaishnaviDesignAgent(BaseAgent):
         project_id = task_context.get("project_id", "autonomia_proj")
         title = task_context.get("title", "UiPath Document Understanding")
         out_path = PROJECTS_DIR / project_id / "thumbnail.png"
-        mascot_path = Path("/home/arjun/Desktop/PROJECTS/UiPathAJIET/frontend/public/assets/branding/auri_mascot_clean.jpg")
+        mascot_path = ASSETS_DIR / "branding" / "auri_mascot_clean.jpg"
         thumb = self.generator.create_thumbnail(title, "UiPath Community AJIET Masterclass", out_path, mascot_path=mascot_path)
         return {"thumbnail": str(thumb)}
 
@@ -312,18 +466,14 @@ class JiyaResearchAgent(BaseAgent):
             manager_id="Iffah (Doc Lead)",
             avatar_file="jiya_research.png"
         )
+        from backend.app.engine.research_service import ResearchService
+        self.llm = LLMFactory.get_provider()
+        self.research_service = ResearchService(llm_provider=self.llm)
 
     async def execute(self, task_context: Dict[str, Any]) -> Dict[str, Any]:
-        topic = task_context.get("topic", "UiPath Document Understanding")
-        return {
-            "topic": topic,
-            "documentation_refs": [
-                "UiPath Studio Taxonomy Manager guide",
-                "UiPath Document Understanding OCR Digitizers",
-                "UiPath Action Center Validation Station"
-            ],
-            "verified": True
-        }
+        topic = task_context.get("topic") or task_context.get("prompt") or "UiPath Document Understanding"
+        self.research_service.llm = self.llm
+        return await self.research_service.research(topic)
 
 
 class SrijanaQualityAgent(BaseAgent):

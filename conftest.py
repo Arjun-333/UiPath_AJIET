@@ -12,6 +12,9 @@ _TEST_DB_PATH = os.path.join(_TEST_DB_DIR, "test_autonomia.db")
 
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TEST_DB_PATH}"
 os.environ["SYNC_DATABASE_URL"] = f"sqlite:///{_TEST_DB_PATH}"
+# Prevent any test from making accidental live NVIDIA API calls (even after load_dotenv(override=False))
+os.environ["NVIDIA_API_KEY"] = ""
+os.environ["LLM_PROVIDER"] = "heuristic"
 
 
 def pytest_sessionstart(session):

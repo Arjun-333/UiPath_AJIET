@@ -1,0 +1,186 @@
+{
+  "project": "AUTONOMIA Video Production Engine",
+  "phase": "2.15.2",
+  "component": "sidechain_audio_tail_fix_and_candidate_refresh",
+  "created_at_utc": "2026-12-04T19:55:07.909091+00:00",
+  "project_root": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine",
+  "source_phase2_15_1_report": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_1_audio_tail_refinement/1e8990a447/20261130T163339Z/reports/phase2_15_1_execution_report.json",
+  "source_phase2_15_report": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_production_ready_renderer/1e8990a447/20261130T161338Z/reports/phase2_15_execution_report.json",
+  "source_video_only_master": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_production_ready_renderer/1e8990a447/20261130T161338Z/AUTONOMIA_60s_PHASE2_15_VIDEO_ONLY_ENGINEERING_PREVIEW.mp4",
+  "source_audio_manifest": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_10_audio_production/1e8990a447/reports/phase2_10_audio_manifest.json",
+  "canonical_brief_id": "1e8990a447",
+  "duration_seconds": 60.0,
+  "root_cause_and_fix": {
+    "cause": "The narration side-chain control stream ended when the last voice clip ended; output padding extended stream duration but left the music bus silent.",
+    "fix": "Pad the side-chain control stream to 60 seconds before sidechaincompress, while leaving the voice mix at its natural duration.",
+    "synthetic_regression": {
+      "duration_seconds": 8.0,
+      "post_voice_rms_dbfs": -36.48023563304625,
+      "passed": true
+    }
+  },
+  "human_feedback": {
+    "preferred_voice": "both",
+    "approved_voice_profiles": [
+      "kokoro_af_bella",
+      "kokoro_am_michael"
+    ],
+    "default_voice": null,
+    "audio_balance": "both_good",
+    "mix_level_decision": "preserve_existing_levels_without_gain_adjustment"
+  },
+  "mix_policy": {
+    "music_gain": 0.24,
+    "voice_gain": 1.0,
+    "click_gain": 0.18,
+    "whoosh_gain": 0.16,
+    "sidechain": {
+      "threshold": 0.035,
+      "ratio": 3.5,
+      "attack_ms": 25,
+      "release_ms": 520
+    },
+    "sidechain_control_padded_to_seconds": 60.0,
+    "fade_in_seconds": 0.35,
+    "fade_out_start_seconds": 59.0,
+    "fade_out_duration_seconds": 1.0,
+    "narration_resynthesized": false,
+    "narration_text_changed": false,
+    "visuals_rerendered": false
+  },
+  "voice_candidates": {
+    "af_bella": {
+      "status": "passed",
+      "path": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_2_sidechain_tail_fix/1e8990a447/20261204T195451Z/candidates/AUTONOMIA_60s_PHASE2_15_2_KOKORO_AF_BELLA_ENGINEERING_REVIEW_NOT_PUBLICATION_APPROVED.mp4",
+      "audio_master": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_2_sidechain_tail_fix/1e8990a447/20261204T195451Z/audio/audio_master_af_bella_60s_sidechain_padded.wav",
+      "captions": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_production_ready_renderer/1e8990a447/20261130T161338Z/reports/captions_phase2_15_af_bella.srt",
+      "subtitles_embedded": true,
+      "video_duration_seconds": 60.041667,
+      "audio_duration_seconds": 60.0,
+      "format_duration_seconds": 60.042,
+      "bytes": 18513323,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "resolution": "1920x1080",
+      "fps": "24/1",
+      "subtitle_duration_seconds": 55.34,
+      "decoded_tail_rms_dbfs": {
+        "56-57s": -41.6350942362036,
+        "57-58s": -42.139287657612115,
+        "58-59s": -46.38517795010951
+      },
+      "decoded_fade_window_rms_dbfs": -57.56654114277649,
+      "full_decode_ok": true,
+      "checks": {
+        "file_exists": true,
+        "video_h264": true,
+        "audio_aac": true,
+        "full_hd": true,
+        "24fps": true,
+        "video_duration_60s": true,
+        "audio_covers_full_video": true,
+        "full_decode_pass": true,
+        "audio_master_60s": true,
+        "decoded_music_tail_audible_56_to_59s": true,
+        "decoded_final_fade_not_silent_59_to_60s": true
+      }
+    },
+    "am_michael": {
+      "status": "passed",
+      "path": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_2_sidechain_tail_fix/1e8990a447/20261204T195451Z/candidates/AUTONOMIA_60s_PHASE2_15_2_KOKORO_AM_MICHAEL_ENGINEERING_REVIEW_NOT_PUBLICATION_APPROVED.mp4",
+      "audio_master": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_2_sidechain_tail_fix/1e8990a447/20261204T195451Z/audio/audio_master_am_michael_60s_sidechain_padded.wav",
+      "captions": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_production_ready_renderer/1e8990a447/20261130T161338Z/reports/captions_phase2_15_am_michael.srt",
+      "subtitles_embedded": true,
+      "video_duration_seconds": 60.041667,
+      "audio_duration_seconds": 60.0,
+      "format_duration_seconds": 60.042,
+      "bytes": 18545252,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "resolution": "1920x1080",
+      "fps": "24/1",
+      "subtitle_duration_seconds": 55.44,
+      "decoded_tail_rms_dbfs": {
+        "56-57s": -41.635103006278754,
+        "57-58s": -42.13931413358345,
+        "58-59s": -46.385346837444374
+      },
+      "decoded_fade_window_rms_dbfs": -57.566390010335084,
+      "full_decode_ok": true,
+      "checks": {
+        "file_exists": true,
+        "video_h264": true,
+        "audio_aac": true,
+        "full_hd": true,
+        "24fps": true,
+        "video_duration_60s": true,
+        "audio_covers_full_video": true,
+        "full_decode_pass": true,
+        "audio_master_60s": true,
+        "decoded_music_tail_audible_56_to_59s": true,
+        "decoded_final_fade_not_silent_59_to_60s": true
+      }
+    }
+  },
+  "tail_validation_policy": {
+    "pre_fade_windows_seconds": [
+      [
+        56.0,
+        57.0
+      ],
+      [
+        57.0,
+        58.0
+      ],
+      [
+        58.0,
+        59.0
+      ]
+    ],
+    "minimum_pre_fade_rms_dbfs": -75.0,
+    "fade_window_seconds": [
+      59.0,
+      60.0
+    ],
+    "minimum_fade_window_rms_dbfs": -90.0,
+    "measurement": "Decoded PCM16 audio, not container duration metadata alone."
+  },
+  "technical_checks": {
+    "total": 13,
+    "passed": 13,
+    "failed": 0,
+    "all_passed": true,
+    "checks": {
+      "phase2_15_1_source_report_found": true,
+      "sidechain_padding_regression_passed": true,
+      "both_voice_candidates_rebuilt": true,
+      "both_candidates_passed_full_qa": true,
+      "both_audio_masters_60_seconds": true,
+      "decoded_audio_covers_full_video": true,
+      "decoded_music_tail_audible_for_both": true,
+      "decoded_final_fade_not_silent_for_both": true,
+      "approved_voice_files_reused": true,
+      "approved_video_master_reused": true,
+      "s06_remains_placeholder": true,
+      "both_voices_retained_without_default": true,
+      "mix_levels_preserved": true
+    }
+  },
+  "publication_ready": false,
+  "publication_blockers": [
+    "Replace S06 placeholder with genuine current AUTONOMIA Virtual HQ screenshot or screen recording and confirm external-use permission.",
+    "Choose one of the two approved Kokoro profiles for a specific final release render; both remain available as options.",
+    "Human-review the corrected final 4–5 seconds to confirm the ambient bed and fade feel natural.",
+    "Rerun release validation after S06 replacement and per-video voice choice."
+  ],
+  "missing_optional_sfx_files": [],
+  "source_phase2_15_run_root": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_production_ready_renderer/1e8990a447/20261130T161338Z",
+  "output_root": "/data/nithinh/legalai/AUTONOMIA/autonomia-video-engine/outputs/phase2_15_2_sidechain_tail_fix/1e8990a447/20261204T195451Z",
+  "cost_policy": {
+    "offline_only": true,
+    "paid_services": false,
+    "hosted_inference": false,
+    "package_installation": false,
+    "admin_access": false
+  }
+}

@@ -47,18 +47,24 @@ class BaseAgent:
         self.current_task_title = task_context.get("title")
         self.last_active = datetime.utcnow()
 
+        llm = getattr(self, "llm", None)
+        if llm is not None and hasattr(llm, "last_usage"):
+            llm.last_usage = None
+
         try:
             result = await self.execute(task_context)
             self.completed_tasks_count += 1
             self.status = "idle"
             self.current_task_id = None
             self.current_task_title = None
-            return {"status": "success", "agent_id": self.agent_id, "data": result}
+            llm_usage = dict(llm.last_usage) if llm is not None and getattr(llm, "last_usage", None) else None
+            return {"status": "success", "agent_id": self.agent_id, "data": result, "llm_usage": llm_usage}
         except Exception as exc:
             self.error_count += 1
             self.status = "error"
             LOGGER.exception("Agent %s failed on task %s", self.agent_id, self.current_task_id)
-            return {"status": "error", "agent_id": self.agent_id, "error": str(exc)}
+            llm_usage = dict(llm.last_usage) if llm is not None and getattr(llm, "last_usage", None) else None
+            return {"status": "error", "agent_id": self.agent_id, "error": str(exc), "llm_usage": llm_usage}
 
     async def execute(self, task_context: Dict[str, Any]) -> Dict[str, Any]:
         """Subclasses override this with their departmental logic."""

@@ -13,22 +13,54 @@ Provides:
 5. Weighted Quality Score calculation with Critical Defect Overrides.
 """
 
+import array
+import json
+import logging
+import math
 import os
 import re
-import json
-import uuid
 import shutil
 import subprocess
-import logging
+import sys
+import tempfile
+import uuid
+import wave
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
-from PIL import Image, ImageStat
+from PIL import Image, ImageChops, ImageStat
 import imageio_ffmpeg
 
 from backend.app.config import FFMPEG_PATH, PROJECTS_DIR
 
 LOGGER = logging.getLogger(__name__)
+
+# Phase 2.15.2 verified tail loudness thresholds (adapted from autonomia_media_engine.config)
+TAIL_AUDIBLE_FLOOR_DBFS = -75.0
+TAIL_FADE_FLOOR_DBFS = -90.0
+
+
+def pcm_rms_dbfs(wav_path: Path, start_seconds: float, end_seconds: float) -> float:
+    """Computes RMS loudness (dBFS) over [start_seconds, end_seconds] of a PCM16 WAV file."""
+    with wave.open(str(wav_path), "rb") as wf:
+        sample_width = wf.getsampwidth()
+        sample_rate = wf.getframerate()
+        if sample_width != 2:
+            raise RuntimeError(f"Expected PCM16 WAV for RMS analysis, got {sample_width * 8}-bit: {wav_path}")
+        total_frames = wf.getnframes()
+        first = max(0, min(total_frames, int(round(start_seconds * sample_rate))))
+        last = max(first, min(total_frames, int(round(end_seconds * sample_rate))))
+        wf.setpos(first)
+        raw = wf.readframes(last - first)
+    samples = array.array("h")
+    samples.frombytes(raw)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if not samples:
+        return -120.0
+    mean_square = sum(int(v) * int(v) for v in samples) / len(samples)
+    rms = math.sqrt(mean_square) / 32768.0
+    return 20.0 * math.log10(rms) if rms > 0 else -120.0
 
 
 class DefectSeverity:
@@ -180,7 +212,7 @@ class VideoQAService:
             score -= 40.0
 
         # Resolution check
-        expected_w, expected_h = (1280, 720) if expected_aspect == "16:9" else (720, 1280)
+        expected_w, expected_h = (1920, 1080) if expected_aspect == "16:9" else (1080, 1920)
         if info["width"] != expected_w or info["height"] != expected_h:
             defects.append({
                 "defect_id": f"def_tech_{uuid.uuid4().hex[:6]}",
@@ -196,7 +228,40 @@ class VideoQAService:
             })
             score -= 20.0
 
+        # Full MP4 decode integrity check (Phase 2.15.2)
+        if info["has_video"] and info["has_audio"] and not self.full_decode_ok(video_path):
+            defects.append({
+                "defect_id": f"def_tech_{uuid.uuid4().hex[:6]}",
+                "scene_id": "global",
+                "timestamp_range": [0.0, info["duration"]],
+                "severity": DefectSeverity.CRITICAL,
+                "category": DefectCategory.TECHNICAL,
+                "explanation": "Full MP4 decode failed (decoder error or corrupted stream).",
+                "evidence": {"full_decode_ok": False},
+                "recommended_correction": "Re-encode master MP4 with clean H.264/AAC muxing.",
+                "responsible_agent": "darshan_director",
+                "correction_status": "detected",
+            })
+            score -= 40.0
+
         return defects, max(0.0, score)
+
+    def full_decode_ok(self, media_path: Path) -> bool:
+        """Runs a full null decode via FFmpeg and confirms zero exit code and zero stderr errors."""
+        if not media_path.exists():
+            return False
+        try:
+            res = subprocess.run(
+                [self.ffmpeg_exe, "-v", "error", "-i", str(media_path), "-f", "null", "-"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=180,
+            )
+            return res.returncode == 0 and not (res.stderr or "").strip()
+        except Exception as exc:
+            LOGGER.warning("Full decode check failed for %s: %s", media_path, exc)
+            return False
 
     def inspect_visuals(self, manifest: Dict[str, Any], project_dir: Path) -> Tuple[List[Dict[str, Any]], float]:
         """Detects black frames, frozen scenes, blank/solid scenes, and distortion across scenes."""
@@ -208,18 +273,19 @@ class VideoQAService:
 
         for sc in scenes:
             scene_id = sc.get("scene_id")
-            scene_file = project_dir / "scenes" / f"{scene_id}.mp4"
-            if not scene_file.exists():
-                # Attempt to sample from master video using scene timestamps
-                scene_file = project_dir / "master_16x9.mp4"
+            seg_file = project_dir / "scenes" / f"{scene_id}.mp4"
+            use_master = not seg_file.exists()
+            scene_file = (project_dir / "master_16x9.mp4") if use_master else seg_file
 
             if not scene_file.exists():
                 continue
 
-            # Sample 2 frames per scene (at 25% and 75% of scene duration)
-            start_t = sc.get("start_timestamp", 0.0)
-            dur = sc.get("duration", 20.0)
-            sample_pts = [start_t + dur * 0.25, start_t + dur * 0.75]
+            # Sample across the scene timeline (3–5 frames proportional to scene length)
+            start_t = float(sc.get("start_timestamp", 0.0))
+            dur = max(4.0, float(sc.get("duration", 20.0)))
+            base_t = start_t if use_master else 0.0
+            n_samples = min(5, max(3, int(dur // 12) + 1))
+            sample_pts = [base_t + dur * ((i + 1) / (n_samples + 1)) for i in range(n_samples)]
 
             frame_paths = []
             for idx, pt in enumerate(sample_pts):
@@ -227,12 +293,22 @@ class VideoQAService:
                 if self.extract_sample_frame(scene_file, pt, f_path):
                     frame_paths.append(f_path)
 
+            prev_gray = None
+            identical_pairs = 0
             for f_path in frame_paths:
                 try:
                     with Image.open(f_path) as img:
-                        stat = ImageStat.Stat(img.convert("L"))
+                        gray = img.convert("L")
+                        stat = ImageStat.Stat(gray)
                         mean_lum = stat.mean[0]
                         std_lum = stat.stddev[0]
+
+                        if prev_gray is not None and prev_gray.size == gray.size:
+                            diff = ImageChops.difference(prev_gray, gray)
+                            mean_diff = ImageStat.Stat(diff).mean[0]
+                            if mean_diff < 0.08:
+                                identical_pairs += 1
+                        prev_gray = gray.copy()
 
                         # Check 1: Black Frame Detection (luminance < 10.0 and stddev < 5.0)
                         if mean_lum < 10.0 and std_lum < 5.0:
@@ -267,6 +343,22 @@ class VideoQAService:
                             score -= 15.0
                 except Exception as exc:
                     LOGGER.warning("Visual check error for %s: %s", f_path, exc)
+
+            # Check 3: Frozen scene (every consecutive sampled frame pair virtually identical)
+            if len(frame_paths) >= 3 and identical_pairs == len(frame_paths) - 1:
+                defects.append({
+                    "defect_id": f"def_vis_{uuid.uuid4().hex[:6]}",
+                    "scene_id": scene_id,
+                    "timestamp_range": [start_t, start_t + dur],
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.VISUAL,
+                    "explanation": f"Potentially frozen visuals in {sc.get('chapter', scene_id)} (no frame delta across {len(frame_paths)} samples).",
+                    "evidence": {"samples": len(frame_paths), "identical_pairs": identical_pairs},
+                    "recommended_correction": "Re-render scene with progressive keyframes and camera motion.",
+                    "responsible_agent": "darshan_director",
+                    "correction_status": "detected",
+                })
+                score -= 10.0
 
         # Cleanup frame directory
         try:
@@ -341,7 +433,226 @@ class VideoQAService:
                     })
                     score -= 10.0
 
+        # Real audio metrics check on master video (LUFS, clipping, low volume, silence)
+        master_video = project_dir / "master_16x9.mp4"
+        if master_video.exists() and master_video.stat().st_size > 1000:
+            audio_metrics = self.measure_audio_metrics(master_video)
+            max_vol = audio_metrics.get("max_volume_db")
+            mean_vol = audio_metrics.get("mean_volume_db")
+            lufs = audio_metrics.get("integrated_lufs")
+            silence_events = audio_metrics.get("silence_events", 0)
+
+            if max_vol is not None and max_vol > -0.1:
+                defects.append({
+                    "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                    "scene_id": "global",
+                    "timestamp_range": [0.0, manifest.get("total_duration", 0.0)],
+                    "severity": DefectSeverity.HIGH,
+                    "category": DefectCategory.AUDIO,
+                    "explanation": f"Audio clipping detected: peak max_volume is {max_vol:.1f} dB (near 0 dB).",
+                    "evidence": audio_metrics,
+                    "recommended_correction": "Re-run loudness normalization with true-peak ceiling -1.5 dBTP.",
+                    "responsible_agent": "darshan_director",
+                    "correction_status": "detected",
+                })
+                score -= 15.0
+
+            if mean_vol is not None and mean_vol < -34.0:
+                defects.append({
+                    "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                    "scene_id": "global",
+                    "timestamp_range": [0.0, manifest.get("total_duration", 0.0)],
+                    "severity": DefectSeverity.HIGH,
+                    "category": DefectCategory.AUDIO,
+                    "explanation": f"Master audio volume is too low (mean_volume={mean_vol:.1f} dB).",
+                    "evidence": audio_metrics,
+                    "recommended_correction": "Normalize master audio to -16 LUFS.",
+                    "responsible_agent": "darshan_director",
+                    "correction_status": "detected",
+                })
+                score -= 15.0
+
+            if lufs is not None and (lufs < -23.0 or lufs > -10.0):
+                defects.append({
+                    "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                    "scene_id": "global",
+                    "timestamp_range": [0.0, manifest.get("total_duration", 0.0)],
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.AUDIO,
+                    "explanation": f"Integrated loudness out of target range: {lufs:.1f} LUFS (target ~ -16 LUFS).",
+                    "evidence": audio_metrics,
+                    "recommended_correction": "Re-normalize with loudnorm=I=-16:TP=-1.5:LRA=11.",
+                    "responsible_agent": "darshan_director",
+                    "correction_status": "detected",
+                })
+                score -= 10.0
+
+            if silence_events >= 3:
+                defects.append({
+                    "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                    "scene_id": "global",
+                    "timestamp_range": [0.0, manifest.get("total_duration", 0.0)],
+                    "severity": DefectSeverity.MEDIUM,
+                    "category": DefectCategory.AUDIO,
+                    "explanation": f"Detected {silence_events} extended silence gaps (>= 2.5s below -45 dB).",
+                    "evidence": audio_metrics,
+                    "recommended_correction": "Inspect TTS narration gaps and trim excessive padding.",
+                    "responsible_agent": "shreyank_editor",
+                    "correction_status": "detected",
+                })
+                score -= 8.0
+
+            # Phase 2.15.2 decoded post-voice music-tail RMS & final-fade non-silence checks
+            tail_info = self.measure_audio_tail(master_video, expected_duration=manifest.get("total_duration"))
+            if tail_info.get("decoded"):
+                if not tail_info.get("audible_pre_fade_tail", True):
+                    defects.append({
+                        "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                        "scene_id": "global",
+                        "timestamp_range": [max(0.0, float(tail_info.get("duration_seconds", 0.0)) - 4.0), float(tail_info.get("duration_seconds", 0.0))],
+                        "severity": DefectSeverity.HIGH,
+                        "category": DefectCategory.AUDIO,
+                        "explanation": (
+                            f"Post-voice music tail dropped below audible floor ({TAIL_AUDIBLE_FLOOR_DBFS:.1f} dBFS): "
+                            f"{tail_info.get('tail_rms_dbfs')}."
+                        ),
+                        "evidence": tail_info,
+                        "recommended_correction": "Pad side-chain control stream to full timeline duration before sidechaincompress.",
+                        "responsible_agent": "darshan_director",
+                        "correction_status": "detected",
+                    })
+                    score -= 20.0
+
+                if not tail_info.get("non_silent_fade_window", True):
+                    defects.append({
+                        "defect_id": f"def_aud_{uuid.uuid4().hex[:6]}",
+                        "scene_id": "global",
+                        "timestamp_range": [max(0.0, float(tail_info.get("duration_seconds", 0.0)) - 1.0), float(tail_info.get("duration_seconds", 0.0))],
+                        "severity": DefectSeverity.MEDIUM,
+                        "category": DefectCategory.AUDIO,
+                        "explanation": (
+                            f"Final audio fade window is silent ({tail_info.get('fade_rms_dbfs')} dBFS < {TAIL_FADE_FLOOR_DBFS:.1f} dBFS)."
+                        ),
+                        "evidence": tail_info,
+                        "recommended_correction": "Verify ambient bed duration and fade-out envelope match full video duration.",
+                        "responsible_agent": "darshan_director",
+                        "correction_status": "detected",
+                    })
+                    score -= 10.0
+
         return defects, max(0.0, score)
+
+    def measure_audio_tail(
+        self,
+        media_path: Path,
+        expected_duration: Optional[float] = None,
+        sample_rate: int = 48000,
+    ) -> Dict[str, Any]:
+        """
+        Decodes the audio stream to PCM16 WAV and measures RMS loudness across the
+        pre-fade tail windows and final fade window (arbitrary timeline durations).
+        """
+        result: Dict[str, Any] = {
+            "decoded": False,
+            "duration_seconds": 0.0,
+            "tail_rms_dbfs": {},
+            "fade_rms_dbfs": -120.0,
+            "audible_pre_fade_tail": False,
+            "non_silent_fade_window": False,
+        }
+        if not media_path.exists():
+            return result
+        try:
+            with tempfile.TemporaryDirectory(prefix="autonomia_tail_qa_") as tmp_dir:
+                decoded_wav = Path(tmp_dir) / "decoded_audio.wav"
+                proc = subprocess.run(
+                    [
+                        self.ffmpeg_exe, "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", str(media_path),
+                        "-map", "0:a:0", "-vn", "-ac", "2", "-ar", str(sample_rate),
+                        "-c:a", "pcm_s16le", str(decoded_wav),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=120,
+                )
+                if proc.returncode != 0 or not decoded_wav.exists():
+                    return result
+
+                with wave.open(str(decoded_wav), "rb") as wf:
+                    dur = wf.getnframes() / float(wf.getframerate())
+                target_dur = float(expected_duration) if expected_duration and expected_duration > 0 else dur
+                eval_dur = min(dur, target_dur) if dur > 0 else 0.0
+
+                if eval_dur >= 5.0:
+                    tail_windows = [
+                        (eval_dur - 4.0, eval_dur - 3.0),
+                        (eval_dur - 3.0, eval_dur - 2.0),
+                        (eval_dur - 2.0, eval_dur - 1.0),
+                    ]
+                    fade_window = (eval_dur - 1.0, eval_dur)
+                else:
+                    fade_len = min(1.0, eval_dur * 0.20)
+                    fade_start = max(0.0, eval_dur - fade_len)
+                    step = max(0.25, (fade_start - max(0.0, eval_dur * 0.50)) / 3.0)
+                    tail_windows = [
+                        (max(0.0, fade_start - 3.0 * step), max(0.0, fade_start - 2.0 * step)),
+                        (max(0.0, fade_start - 2.0 * step), max(0.0, fade_start - step)),
+                        (max(0.0, fade_start - step), fade_start),
+                    ]
+                    fade_window = (fade_start, eval_dur)
+
+                tail_rms = {
+                    f"{a:.2f}-{b:.2f}s": round(pcm_rms_dbfs(decoded_wav, a, b), 2)
+                    for a, b in tail_windows
+                    if b > a
+                }
+                fade_rms = round(pcm_rms_dbfs(decoded_wav, fade_window[0], fade_window[1]), 2) if fade_window[1] > fade_window[0] else -120.0
+                result.update({
+                    "decoded": True,
+                    "duration_seconds": round(dur, 3),
+                    "tail_rms_dbfs": tail_rms,
+                    "fade_rms_dbfs": fade_rms,
+                    "audible_pre_fade_tail": bool(tail_rms) and all(v >= TAIL_AUDIBLE_FLOOR_DBFS for v in tail_rms.values()),
+                    "non_silent_fade_window": fade_rms >= TAIL_FADE_FLOOR_DBFS,
+                })
+        except Exception as exc:
+            LOGGER.warning("Audio tail QA failed for %s: %s", media_path, exc)
+        return result
+
+    def measure_audio_metrics(self, media_path: Path) -> Dict[str, Any]:
+        """Measures real peak/mean volume, integrated LUFS, and long silence count via FFmpeg."""
+        metrics: Dict[str, Any] = {
+            "mean_volume_db": None,
+            "max_volume_db": None,
+            "integrated_lufs": None,
+            "silence_events": 0,
+        }
+        if not media_path.exists():
+            return metrics
+        try:
+            cmd = [
+                self.ffmpeg_exe,
+                "-i", str(media_path),
+                "-af", "volumedetect,silencedetect=noise=-45dB:d=2.5,ebur128=framelog=quiet",
+                "-f", "null", "-",
+            ]
+            res = subprocess.run(cmd, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True, timeout=120)
+            out = res.stderr
+            mean_m = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", out)
+            max_m = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", out)
+            lufs_m = re.search(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", out)
+            if mean_m:
+                metrics["mean_volume_db"] = float(mean_m.group(1))
+            if max_m:
+                metrics["max_volume_db"] = float(max_m.group(1))
+            if lufs_m:
+                metrics["integrated_lufs"] = float(lufs_m.group(1))
+            metrics["silence_events"] = len(re.findall(r"silence_end:", out))
+        except Exception as exc:
+            LOGGER.warning("Audio metrics probe failed for %s: %s", media_path, exc)
+        return metrics
 
     def inspect_subtitles(self, manifest: Dict[str, Any], project_dir: Path) -> Tuple[List[Dict[str, Any]], float]:
         """Validates subtitles for overlapping times, safe margin overflow, and spoken word alignment."""
@@ -511,7 +822,8 @@ class VideoQAService:
 
         # 6. Branding & Presentation (UiPath Community AJIET mascot & banner compliance)
         branding_score = 95.0
-        if not (project_dir / "thumbnail.jpg").exists():
+        thumbnail_exists = (project_dir / "thumbnail.png").exists() or (project_dir / "thumbnail.jpg").exists()
+        if not thumbnail_exists:
             all_defects.append({
                 "defect_id": f"def_brand_{uuid.uuid4().hex[:6]}",
                 "scene_id": "global",
@@ -526,6 +838,23 @@ class VideoQAService:
             })
             branding_score -= 25.0
 
+        # 7. Factual verification status check (if recorded in manifest)
+        fv = manifest.get("factual_verification")
+        if isinstance(fv, dict) and int(fv.get("critical_error_count") or 0) > 0:
+            all_defects.append({
+                "defect_id": f"def_fact_{uuid.uuid4().hex[:6]}",
+                "scene_id": "global",
+                "timestamp_range": [0.0, manifest.get("total_duration", 0.0)],
+                "severity": DefectSeverity.CRITICAL,
+                "category": DefectCategory.STORY,
+                "explanation": f"Script has {fv['critical_error_count']} unresolved critical factual verification error(s).",
+                "evidence": {"factual_status": fv.get("status"), "critical_error_count": fv.get("critical_error_count")},
+                "recommended_correction": "Review and correct flagged script claims before release approval.",
+                "responsible_agent": "shrinithi_script",
+                "correction_status": "detected",
+            })
+            story_score = max(0.0, story_score - 35.0)
+
         # Compute Weighted Score Formula
         # Visual (25%), Audio (20%), Story (20%), Subtitle (15%), Technical (10%), Branding (10%)
         weighted_score = (
@@ -537,8 +866,22 @@ class VideoQAService:
             branding_score * 0.10
         )
 
+        # Phase 2.12 timeline conformance summary (arbitrary duration — never hardcoded to 60s)
+        conformance = self.check_timeline_conformance(manifest, project_dir)
+        all_defects.extend(conformance["defects"])
         has_critical = any(d["severity"] == DefectSeverity.CRITICAL for d in all_defects)
         passed = (weighted_score >= 80.0) and not has_critical
+        human_approvals = manifest.get("human_approvals") or {}
+        pending_demos = [
+            s.get("scene_id") for s in manifest.get("scenes", [])
+            if s.get("demo_status") == "requires_user_recording"
+        ]
+        publication_ready = bool(
+            passed
+            and conformance["passed"]
+            and not pending_demos
+            and human_approvals.get("final_release") == "approved"
+        )
 
         # Determine status
         if passed:
@@ -548,13 +891,51 @@ class VideoQAService:
         else:
             new_status = "repair_required"
 
+        full_decode_status = self.full_decode_ok(master_video) if master_video.exists() else False
+        tail_qa = self.measure_audio_tail(master_video, expected_duration=manifest.get("total_duration")) if master_video.exists() else {"decoded": False}
+        creative_qa = self.evaluate_creative_quality(manifest, project_dir)
+
+        fv_dict = manifest.get("factual_verification") or {}
+        factual_ok = int(fv_dict.get("critical_error_count") or 0) == 0
+        demo_ok = not pending_demos
+        human_ok = human_approvals.get("final_release") == "approved"
+        creative_ok = creative_qa["total_score"] >= 70.0 and not creative_qa["blocking_flags"]
+
+        gates = {
+            "technical_qa": "passed" if (passed and conformance["passed"] and full_decode_status) else "failed",
+            "factual_verification": "passed" if factual_ok else "failed",
+            "demonstration_provenance": "passed" if demo_ok else "pending_real_demo",
+            "creative_qa": "passed" if creative_ok else "needs_revision",
+            "human_approval": "approved" if human_ok else "pending",
+        }
+        publication_ready = bool(
+            gates["technical_qa"] == "passed"
+            and gates["factual_verification"] == "passed"
+            and gates["demonstration_provenance"] == "passed"
+            and gates["creative_qa"] == "passed"
+            and gates["human_approval"] == "approved"
+        )
+
         report = {
             "project_id": project_id,
             "inspected_at": datetime.utcnow().isoformat(),
             "passed": passed,
+            "publication_ready": publication_ready,
             "status": new_status,
             "quality_score": round(weighted_score, 1),
             "overall_score": round(weighted_score, 1),
+            "creative_score": creative_qa["total_score"],
+            "creative_band": creative_qa["band"],
+            "creative_qa": creative_qa,
+            "gates": gates,
+            "full_decode_ok": full_decode_status,
+            "decoded_tail_rms_dbfs": tail_qa.get("tail_rms_dbfs", {}),
+            "decoded_fade_rms_dbfs": tail_qa.get("fade_rms_dbfs"),
+            "timeline_conformance": {
+                "passed": conformance["passed"],
+                "checks": conformance["checks"],
+                "pending_demo_recordings": pending_demos,
+            },
             "score_breakdown": {
                 "visual_quality": round(vis_score, 1),
                 "audio_quality": round(aud_score, 1),
@@ -578,6 +959,280 @@ class VideoQAService:
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
         return report
+
+    def check_timeline_conformance(self, manifest: Dict[str, Any], project_dir: Path) -> Dict[str, Any]:
+        """
+        Phase 2.12 timeline conformance validator adapted for arbitrary video durations.
+        Checks unique shot IDs, contiguous timestamps, positive durations, total runtime alignment,
+        and placeholder/unapproved asset flagging.
+        """
+        scenes = manifest.get("scenes") or []
+        defects: List[Dict[str, Any]] = []
+        seen_ids = set()
+        duplicate_ids = []
+        non_contiguous = []
+        invalid_durations = []
+        placeholders = []
+        prev_end = 0.0
+        sum_dur = 0.0
+
+        for idx, sc in enumerate(scenes):
+            sid = sc.get("scene_id") or f"scene_{idx + 1:02d}"
+            if sid in seen_ids:
+                duplicate_ids.append(sid)
+            seen_ids.add(sid)
+
+            dur = float(sc.get("duration") or 0.0)
+            start = float(sc.get("start_timestamp", prev_end))
+            end = float(sc.get("end_timestamp", start + dur))
+            if dur <= 0.0:
+                invalid_durations.append(sid)
+            if idx > 0 and abs(start - prev_end) > 0.25:
+                non_contiguous.append(f"{sid}: expected {prev_end:.2f}s got {start:.2f}s")
+            if sc.get("demo_status") == "requires_user_recording":
+                placeholders.append(sid)
+            prev_end = end
+            sum_dur += max(0.0, dur)
+
+        declared_total = float(manifest.get("total_duration") or sum_dur)
+        total_aligned = abs(declared_total - sum_dur) <= max(1.0, len(scenes) * 0.5)
+
+        if duplicate_ids:
+            defects.append({
+                "defect_id": f"def_tl_{uuid.uuid4().hex[:6]}",
+                "scene_id": "global",
+                "timestamp_range": [0.0, declared_total],
+                "severity": DefectSeverity.CRITICAL,
+                "category": DefectCategory.STORY,
+                "explanation": f"Duplicate scene IDs in timeline: {duplicate_ids}.",
+                "evidence": {"duplicate_ids": duplicate_ids},
+                "recommended_correction": "Assign unique contiguous scene IDs.",
+                "responsible_agent": "shreyank_editor",
+                "correction_status": "detected",
+            })
+        if invalid_durations:
+            defects.append({
+                "defect_id": f"def_tl_{uuid.uuid4().hex[:6]}",
+                "scene_id": "global",
+                "timestamp_range": [0.0, declared_total],
+                "severity": DefectSeverity.HIGH,
+                "category": DefectCategory.TECHNICAL,
+                "explanation": f"Non-positive scene durations detected: {invalid_durations}.",
+                "evidence": {"invalid_durations": invalid_durations},
+                "recommended_correction": "Ensure every scene has positive duration matching narration.",
+                "responsible_agent": "shreyank_editor",
+                "correction_status": "detected",
+            })
+        if non_contiguous:
+            defects.append({
+                "defect_id": f"def_tl_{uuid.uuid4().hex[:6]}",
+                "scene_id": "global",
+                "timestamp_range": [0.0, declared_total],
+                "severity": DefectSeverity.HIGH,
+                "category": DefectCategory.STORY,
+                "explanation": f"Non-contiguous timeline gaps/overlaps: {non_contiguous}.",
+                "evidence": {"non_contiguous": non_contiguous},
+                "recommended_correction": "Recompute contiguous start/end timestamps before assembly.",
+                "responsible_agent": "shreyank_editor",
+                "correction_status": "detected",
+            })
+        if placeholders:
+            defects.append({
+                "defect_id": f"def_tl_{uuid.uuid4().hex[:6]}",
+                "scene_id": placeholders[0],
+                "timestamp_range": [0.0, declared_total],
+                "severity": DefectSeverity.LOW,
+                "category": DefectCategory.VISUAL,
+                "explanation": f"Genuine screen recording pending for scene(s): {placeholders} (rendered as conceptual illustration).",
+                "evidence": {"pending_demo_recordings": placeholders},
+                "recommended_correction": "Upload genuine UiPath Studio/Orchestrator screen recording before final release.",
+                "responsible_agent": "darshan_director",
+                "correction_status": "detected",
+            })
+
+        checks = {
+            "unique_shot_ids": not duplicate_ids,
+            "positive_durations": not invalid_durations,
+            "contiguous_timeline": not non_contiguous,
+            "total_duration_aligned": total_aligned,
+            "no_pending_demo_placeholders": not placeholders,
+        }
+        return {
+            "passed": all([checks["unique_shot_ids"], checks["positive_durations"], checks["contiguous_timeline"], checks["total_duration_aligned"]]),
+            "checks": checks,
+            "defects": defects,
+        }
+
+    def evaluate_creative_quality(self, manifest: Dict[str, Any], project_dir: Path) -> Dict[str, Any]:
+        """
+        Official 100-Point Creative-Quality Rubric (AUTONOMIA_VISUAL_PRODUCTION_STANDARD.md):
+          - Storytelling & Composition: 20
+          - Visual Relevance & Accuracy: 20
+          - Motion & Animation: 15
+          - Scene Variety: 15
+          - Typography & Readability: 10
+          - Software Demonstration Quality: 10
+          - Sound & Visual Synchronization: 10
+        """
+        scenes = manifest.get("scenes") or []
+        flags: List[str] = []
+        blocking_flags: List[str] = []
+        human_review_items: List[str] = [
+            "Subjective narration tone & pacing listen-through",
+            "Visual aesthetics, metaphor strength & branding harmony",
+            "External rights confirmation for approved stills / screenshots",
+        ]
+
+        if not scenes:
+            return {
+                "total_score": 0.0,
+                "band": "Revise Before Release",
+                "categories": {},
+                "flags": ["No scenes present in manifest."],
+                "blocking_flags": ["missing_scenes"],
+                "human_review_items": human_review_items,
+            }
+
+        # Automated checks
+        dup_bullets = []
+        stage_dirs = []
+        persona_leaks = []
+        missing_provenance = []
+        missing_rationale = []
+        unsafe_crop = []
+        static_long = []
+        consec_dups = []
+
+        stage_dir_re = re.compile(r"^(describe|explain|mention|debunk|introduce host|contrast default|state learning)\b", re.IGNORECASE)
+        persona_re = re.compile(r"\b(i'm shrinithi|i am shrinithi|lead scriptwriter|presented by shrinithi)\b", re.IGNORECASE)
+
+        prev_vt = None
+        distinct_vts = set()
+        for sc in scenes:
+            sid = sc.get("scene_id", "scene")
+            vt = sc.get("visual_type") or ""
+            distinct_vts.add(vt)
+            if prev_vt and vt == prev_vt and not sc.get("part_of_sequence"):
+                consec_dups.append(sid)
+            prev_vt = vt
+
+            steps = [str(x).strip() for x in (sc.get("steps") or []) if str(x).strip()]
+            if len(steps) != len({s.lower() for s in steps}):
+                dup_bullets.append(sid)
+            for s in steps:
+                if stage_dir_re.search(s):
+                    stage_dirs.append(f"{sid}: {s[:40]}")
+            nar = str(sc.get("narration") or "")
+            if persona_re.search(nar) or any(persona_re.search(str(x)) for x in (sc.get("on_screen_text") or [])):
+                persona_leaks.append(sid)
+            if not sc.get("illustration_label"):
+                missing_provenance.append(sid)
+            if not sc.get("creative_rationale"):
+                missing_rationale.append(sid)
+            cam = sc.get("camera_plan") or {}
+            if cam and cam.get("crop_safe") is False:
+                unsafe_crop.append(sid)
+            eng = str(sc.get("motion_engine_used") or "")
+            if eng in ("pillow_fallback",) and float(sc.get("duration") or 0.0) > 20.0:
+                static_long.append(sid)
+
+        # SRT pronunciation leak scan
+        srt_leaks = []
+        srt_path = project_dir / "subtitles.srt"
+        if srt_path.exists():
+            srt_txt = srt_path.read_text(encoding="utf-8", errors="ignore")
+            for bad_tok in ("Jay-son", "Zamel", "C S V", "A P I", "S L A", "Shrinithi", "scriptwriter"):
+                if re.search(re.escape(bad_tok), srt_txt, flags=re.IGNORECASE):
+                    srt_leaks.append(bad_tok)
+
+        # Score each category honestly from concrete signals
+        s_story = 20.0 - min(6.0, len(missing_rationale) * 0.75) - min(6.0, len(persona_leaks) * 3.0) - min(6.0, len(stage_dirs) * 1.5)
+        fv = manifest.get("factual_verification") or {}
+        s_rel = 20.0 - min(10.0, int(fv.get("critical_error_count") or 0) * 5.0) - min(4.0, len(missing_provenance) * 1.0)
+        cont_ratio = sum(1 for sc in scenes if "continuous" in str(sc.get("motion_engine_used") or "") or "ken_burns" in str(sc.get("motion_engine_used") or "") or "screenshot_callout" in str(sc.get("motion_engine_used") or "")) / float(len(scenes))
+        s_motion = 10.0 + (5.0 * cont_ratio) - min(5.0, len(static_long) * 1.5) - min(4.0, len(unsafe_crop) * 2.0)
+        variety_ratio = len(distinct_vts) / float(max(1, len(scenes)))
+        s_variety = min(15.0, 7.0 + variety_ratio * 8.0) - min(6.0, len(consec_dups) * 2.5)
+        s_typo = 10.0 - min(4.0, len(dup_bullets) * 1.0) - min(4.0, len(srt_leaks) * 1.5) - min(3.0, len(stage_dirs) * 0.75)
+
+        demo_scenes = [sc for sc in scenes if sc.get("demo_required")]
+        if not demo_scenes:
+            s_demo = 8.0
+        else:
+            verified_d = sum(1 for sc in demo_scenes if sc.get("demo_status") in ("user_supplied", "screenshot_walkthrough_verified"))
+            s_demo = 5.0 + 5.0 * (verified_d / float(len(demo_scenes)))
+
+        has_word_timings = any(bool(sc.get("word_timings")) for sc in scenes)
+        s_audio = 8.0 + (2.0 if has_word_timings else 0.0) - (2.0 if srt_leaks else 0.0)
+
+        categories = {
+            "storytelling_and_composition": round(max(0.0, min(20.0, s_story)), 1),
+            "visual_relevance_and_accuracy": round(max(0.0, min(20.0, s_rel)), 1),
+            "motion_and_animation": round(max(0.0, min(15.0, s_motion)), 1),
+            "scene_variety": round(max(0.0, min(15.0, s_variety)), 1),
+            "typography_and_readability": round(max(0.0, min(10.0, s_typo)), 1),
+            "software_demonstration_quality": round(max(0.0, min(10.0, s_demo)), 1),
+            "sound_and_visual_sync": round(max(0.0, min(10.0, s_audio)), 1),
+        }
+        total = round(sum(categories.values()), 1)
+        band = "Premium Ready" if total >= 85.0 else ("Review / Polish" if total >= 70.0 else "Revise Before Release")
+
+        if dup_bullets:
+            flags.append(f"Duplicate bullets detected in: {dup_bullets}")
+        if stage_dirs:
+            flags.append(f"Internal writer stage directions visible: {stage_dirs[:3]}")
+        if persona_leaks:
+            flags.append(f"Scriptwriter persona leak in: {persona_leaks}")
+            blocking_flags.append("persona_leak")
+        if srt_leaks:
+            flags.append(f"Pronunciation/display leaks in SRT: {srt_leaks}")
+        if consec_dups:
+            flags.append(f"Consecutive duplicate visual treatments: {consec_dups}")
+        if unsafe_crop:
+            flags.append(f"Unsafe outer-chrome crop flagged on: {unsafe_crop}")
+            blocking_flags.append("unsafe_crop")
+        if static_long:
+            flags.append(f"Static fallback slides >20s: {static_long}")
+        if missing_provenance:
+            flags.append(f"Missing provenance labels on: {missing_provenance}")
+            blocking_flags.append("missing_provenance")
+        if int(fv.get("critical_error_count") or 0) > 0:
+            blocking_flags.append("factual_critical_errors")
+
+        # Visual beat & pacing telemetry (non-blocking refinement metric)
+        all_beats = [b for sc in scenes for b in (sc.get("visual_beats") or []) if isinstance(b, dict)]
+        beat_durs = [float(b.get("actual_duration_sec") or b.get("duration_sec") or 0.0) for b in all_beats]
+        total_dur_est = sum(float(sc.get("duration") or 0.0) for sc in scenes)
+        pacing_qa = {
+            "narrative_sections": len(scenes),
+            "total_visual_beats": len(all_beats) if all_beats else len(scenes),
+            "has_nested_beats": bool(all_beats),
+            "avg_beat_duration_sec": round((sum(beat_durs) / len(beat_durs)) if beat_durs else (total_dur_est / max(1, len(scenes))), 2),
+            "min_beat_duration_sec": round(min(beat_durs), 2) if beat_durs else round(min((float(sc.get("duration") or 0.0) for sc in scenes), default=0.0), 2),
+            "max_beat_duration_sec": round(max(beat_durs), 2) if beat_durs else round(max((float(sc.get("duration") or 0.0) for sc in scenes), default=0.0), 2),
+            "beats_in_15_25s_window": sum(1 for d in beat_durs if 15.0 <= d <= 25.0),
+            "long_beats_over_35s": [b.get("beat_id") for b in all_beats if float(b.get("actual_duration_sec") or b.get("duration_sec") or 0.0) > 35.0],
+            "distinct_beat_types": sorted({str(b.get("beat_type") or "") for b in all_beats if b.get("beat_type")}),
+            "distinct_beat_visuals": len({(b.get("visual_type"), b.get("active_step"), b.get("camera_mode")) for b in all_beats}),
+            "target_beat_range": [20, 22] if total_dur_est >= 360.0 else None,
+        }
+        if pacing_qa["long_beats_over_35s"]:
+            flags.append(f"Visual beats longer than 35s: {pacing_qa['long_beats_over_35s']}")
+
+        return {
+            "total_score": total,
+            "max_score": 100.0,
+            "band": band,
+            "categories": categories,
+            "pacing": pacing_qa,
+            "flags": flags,
+            "blocking_flags": blocking_flags,
+            "srt_leaks": srt_leaks,
+            "consecutive_duplicates": consec_dups,
+            "duplicate_bullets_scenes": dup_bullets,
+            "static_slides_over_20s": static_long,
+            "human_review_items": human_review_items,
+        }
 
     # ---------------------------------------------------------
     # AUTONOMOUS SCENE REPAIR & REASSEMBLY
