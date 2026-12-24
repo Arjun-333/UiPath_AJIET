@@ -56,9 +56,9 @@ const BASE_CSS = `
   }
   .footer {
     height: 44px; flex-shrink: 0; background: #05080f; color: #64748b;
-    padding: 0 42px 8px; display: flex; align-items: center; justify-content: space-between; font-size: 13px;
+    padding: 0 42px 8px; display: flex; align-items: center; justify-content: center; font-size: 13px;
   }
-  .progress-track { width: 64%; height: 5px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+  .progress-track { width: 100%; height: 5px; background: #1e293b; border-radius: 999px; overflow: hidden; }
   .progress-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #fa4616); border-radius: 999px; }
   .mono { font-family: 'Ubuntu Mono', 'DejaVu Sans Mono', monospace; }
 
@@ -253,10 +253,8 @@ function shell({ sceneIndex, totalScenes, chapter, badgeLabel, badgeClass = '', 
     <div class="stage">${bodyHtml}</div>
     <div class="caption-dock">
       <span>SCENE ${sceneIndex + 1} OF ${totalScenes} • LIVE NARRATION CAPTIONS</span>
-      <span>EPISODE 2 • UIPATH ACTIVITIES EXPLAINED</span>
     </div>
     <div class="footer">
-      <span>UiPath Community AJIET • 1920×1080 • 30 FPS</span>
       <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
     </div>
   </body></html>`;

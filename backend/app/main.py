@@ -498,6 +498,83 @@ async def resolve_pending_script_revision(project_id: str, payload: RevisionDeci
     return plan
 
 
+@app.get("/api/media/vibes")
+async def list_visual_vibes(duration_minutes: float = 7.5):
+    """Returns curated visual/music vibe presets with real preview URLs and target word-count plan."""
+    from backend.app.media.vibe_presets import VIBE_PRESETS, compute_target_word_count
+    return {
+        "vibes": VIBE_PRESETS,
+        "word_plan": compute_target_word_count(duration_minutes),
+    }
+
+
+@app.get("/api/projects/{project_id}/progress")
+async def get_project_render_progress(project_id: str):
+    """Returns real 0-100% pipeline progress for live progress bars."""
+    from backend.app.media.vibe_presets import read_project_progress
+    return read_project_progress(project_id)
+
+
+class StartRenderRequest(BaseModel):
+    visual_style: str = ""
+    voice: str = ""
+    body_only: bool = True
+    render_reel: bool = False
+
+
+@app.post("/api/projects/{project_id}/start-render")
+async def start_project_render_with_progress(project_id: str, payload: StartRenderRequest):
+    """
+    Launches the full video render in the background and streams real 0-100% progress
+    to `GET /api/projects/{project_id}/progress` (persisted in `progress.json`).
+    """
+    from backend.app.media.vibe_presets import get_vibe_preset, write_project_progress
+    from backend.app.media.video_renderer import VideoRenderer
+
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Production plan not found.")
+
+    vibe_id = (payload.visual_style or plan.get("visual_style") or "obsidian_tech").strip()
+    vibe = get_vibe_preset(vibe_id)
+    voice = (payload.voice or plan.get("voice") or "en-IN-NeerjaExpressiveNeural").strip()
+
+    plan["visual_style"] = vibe["id"]
+    plan["vibe"] = vibe
+    plan["voice"] = voice
+    plan["body_only"] = bool(payload.body_only)
+    GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
+
+    write_project_progress(project_id, 3.0, "queued", f"Starting render with '{vibe['label']}' vibe & {voice}...", status="running")
+
+    async def _bg_render():
+        try:
+            project_dir = PROJECTS_DIR / project_id
+            project_dir.mkdir(parents=True, exist_ok=True)
+            write_project_progress(project_id, 7.0, "storyboard", f"Preparing {len((plan.get('script') or {}).get('scenes') or [])} scenes & visual beats...", status="running")
+            renderer = VideoRenderer(voice=voice, visual_style=vibe["id"], allow_tts_fallback=False)
+            await renderer.render_project_video(
+                project_id=project_id,
+                script_data=plan.get("script") or {},
+                output_dir=project_dir,
+                voice=voice,
+                visual_style=vibe["id"],
+                storyboard=plan.get("storyboard"),
+                research=plan.get("research"),
+                factual_verification=plan.get("factual_verification"),
+                render_reel=bool(payload.render_reel),
+                body_only=bool(payload.body_only),
+            )
+            await manager.broadcast_event("project_updated", {"project_id": project_id, "status": "completed"})
+        except Exception as exc:
+            write_project_progress(
+                project_id, 0.0, "failed", f"Render failed: {exc}", status="failed", extra={"error": str(exc)}
+            )
+
+    asyncio.create_task(_bg_render())
+    return {"project_id": project_id, "status": "running", "vibe": vibe["id"], "voice": voice}
+
+
 @app.get("/api/media/voices")
 async def list_media_options():
     """Returns selectable TTS voices (Edge + Kokoro), 5+ visual styles, renderer adapters, and dependency availability."""

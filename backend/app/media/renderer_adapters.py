@@ -39,6 +39,11 @@ STYLE_TO_ADAPTER: Dict[str, str] = {
     "social_short_form": "social_short_form",
     # Existing UI themes preserved
     "autonomia_dark": "chrome_tutorial",
+    "obsidian_tech": "chrome_tutorial",
+    "emerald_enterprise": "chrome_tutorial",
+    "midnight_indigo": "chrome_tutorial",
+    "warm_editorial": "chrome_tutorial",
+    "cyber_teal_lab": "chrome_tutorial",
     "clean_studio": "chrome_tutorial",
     "high_contrast_orange": "chrome_tutorial",
 }

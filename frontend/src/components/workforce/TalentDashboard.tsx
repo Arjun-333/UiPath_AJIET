@@ -24,6 +24,14 @@ export const TalentDashboard: React.FC<Props> = ({
   const [sortBy, setSortBy] = useState<string>('composite_score');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [availableDepts, setAvailableDepts] = useState<string[]>([
+    'Creative & Video Production',
+    'Administration',
+    'Technology & Infrastructure',
+    'AI Video Quality & QA Lab',
+    'Executive Management',
+    'Marketing & Campaign Management',
+  ]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,11 +39,20 @@ export const TalentDashboard: React.FC<Props> = ({
     setLoading(true);
     setError(null);
     try {
-      const url = `/api/workforce/analytics/leaderboard?period_days=${periodDays}&department=${selectedDept}&sort_by=${sortBy}`;
-      const res = await fetch(url);
+      const params = new URLSearchParams({
+        period_days: String(periodDays),
+        department: selectedDept,
+        sort_by: sortBy,
+      });
+      const res = await fetch(`/api/workforce/analytics/leaderboard?${params.toString()}`);
       if (!res.ok) throw new Error('Failed to load leaderboard');
       const data = await res.json();
-      setLeaderboard(data.leaderboard || []);
+      const rows: LeaderboardItem[] = data.leaderboard || [];
+      setLeaderboard(rows);
+      if (selectedDept === 'all' && rows.length > 0) {
+        const uniq = Array.from(new Set(rows.map((r) => r.department).filter(Boolean))).sort();
+        if (uniq.length > 0) setAvailableDepts(uniq);
+      }
     } catch (err: any) {
       setError(err.message || 'Error fetching leaderboard');
     } finally {
@@ -105,8 +122,8 @@ export const TalentDashboard: React.FC<Props> = ({
       {/* Filter & Period Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4 px-1">
         {/* Department Filter Pills */}
-        <div className="flex items-center space-x-2">
-          {['all', 'Creative & Video Production', 'Documentation & Campus', 'Technology & Infrastructure'].map((dept) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {['all', ...availableDepts].map((dept) => (
             <button
               key={dept}
               onClick={() => setSelectedDept(dept)}

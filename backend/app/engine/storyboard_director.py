@@ -82,6 +82,42 @@ VISUAL_STYLES = {
         "adapter": "chrome_tutorial",
         "description": "Pure black backdrop with bold white typography and vivid UiPath Orange highlights.",
     },
+    # 6 distinct curated visual + audio vibe presets
+    "obsidian_tech": {
+        "id": "obsidian_tech",
+        "label": "Obsidian Tech",
+        "aspect_ratio": "16:9",
+        "adapter": "chrome_tutorial",
+        "description": "Sleek dark slate canvas, restrained amber dot, crisp cyan accents & subtle tech pulse.",
+    },
+    "emerald_enterprise": {
+        "id": "emerald_enterprise",
+        "label": "Emerald Enterprise",
+        "aspect_ratio": "16:9",
+        "adapter": "chrome_tutorial",
+        "description": "Deep forest-slate executive look with emerald & champagne gold accents.",
+    },
+    "midnight_indigo": {
+        "id": "midnight_indigo",
+        "label": "Midnight Indigo AI",
+        "aspect_ratio": "16:9",
+        "adapter": "chrome_tutorial",
+        "description": "Deep indigo backdrop with electric violet, ice cyan & neural ambient bed.",
+    },
+    "warm_editorial": {
+        "id": "warm_editorial",
+        "label": "Warm Editorial Sand",
+        "aspect_ratio": "16:9",
+        "adapter": "chrome_tutorial",
+        "description": "Soft parchment linen theme with espresso ink, terracotta & teal accents.",
+    },
+    "cyber_teal_lab": {
+        "id": "cyber_teal_lab",
+        "label": "Cyber Teal Lab",
+        "aspect_ratio": "16:9",
+        "adapter": "chrome_tutorial",
+        "description": "Deep ocean teal canvas with aqua & coral accents and upbeat synth bed.",
+    },
 }
 
 # Official 11 diagram archetypes distilled from visual reference library (R01-R11)

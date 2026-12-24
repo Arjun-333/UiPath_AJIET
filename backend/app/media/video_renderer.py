@@ -26,6 +26,7 @@ from backend.app.media.subtitle_generator import SubtitleGenerator
 from backend.app.media.audio_bed import generate_ambient_bed, mix_sfx_cues_into_bed
 from backend.app.media.renderer_adapters import CinematicImageLedAdapter, RendererAdapterRegistry
 from backend.app.media.screenshot_demo import render_annotated_screenshot_clip
+from backend.app.media.vibe_presets import get_vibe_preset, write_project_progress
 
 CONTINUOUS_DIAGRAM_ARCHETYPES = {
     "architecture_loop",
@@ -819,7 +820,8 @@ class VideoRenderer:
         total_dur = max(self.get_audio_duration(raw_master), 4.0)
         ambient_raw_wav = temp_dir / "ambient_bed_raw.wav"
         ambient_wav = temp_dir / "ambient_bed.wav"
-        generate_ambient_bed(total_dur, ambient_raw_wav)
+        vibe = get_vibe_preset(self.visual_style)
+        generate_ambient_bed(total_dur, ambient_raw_wav, mood=vibe.get("music_mood", "tech_pulse"))
         scene_starts = []
         cursor_s = 0.0
         for sc in scenes:
@@ -1021,9 +1023,12 @@ class VideoRenderer:
             parsed = json.loads(raw)
             scenes = parsed.get("scenes", [])
 
+        write_project_progress(project_id, 10.0, "tts", f"Starting voice synthesis ({self.voice})...", status="running")
+
         # 1. Synthesize Audio with real word timings and Setup Timestamps
         total_time = 0.0
         structured_scenes = []
+        n_scenes = max(1, len(scenes))
         for idx, scene in enumerate(scenes):
             scene = dict(scene)
             scene_id = scene.get("scene_id") or f"scene_{idx+1:02d}"
@@ -1032,6 +1037,12 @@ class VideoRenderer:
             scene.setdefault("topic", project_title)
             scene.setdefault("visual_style", self.visual_style)
 
+            pct_tts = 12.0 + ((idx / n_scenes) * 30.0)
+            write_project_progress(
+                project_id, pct_tts, "tts",
+                f"Synthesizing narration {idx + 1}/{n_scenes}: {scene.get('title') or scene_id}",
+                status="running",
+            )
             audio_file = audio_dir / f"{scene_id}.wav"
             narration_text = scene.get("narration", scene.get("title", ""))
             _, word_timings = self.tts.synthesize_speech_with_timings(narration_text, audio_file)
@@ -1052,11 +1063,19 @@ class VideoRenderer:
             structured_scenes.append(scene)
 
         # 2. Render Each Scene Segment
-        for sc in structured_scenes:
+        for r_idx, sc in enumerate(structured_scenes):
+            pct_ren = 42.0 + ((r_idx / max(1, len(structured_scenes))) * 40.0)
+            write_project_progress(
+                project_id, pct_ren, "render",
+                f"Rendering scene {r_idx + 1}/{len(structured_scenes)}: {sc.get('title') or sc.get('scene_id')}",
+                status="running",
+            )
             await self.render_single_scene(out_dir, sc, total_scenes=len(structured_scenes))
 
         # 3. Assemble Complete Master Video (& optional vertical Reel)
+        write_project_progress(project_id, 84.0, "mix", "Mixing music bed, side-chain ducking & burning subtitles...", status="running")
         await self.assemble_video_from_scenes(out_dir, structured_scenes, render_reel=render_reel)
+        write_project_progress(project_id, 95.0, "manifest", "Writing production manifest & delivery metadata...", status="running")
 
         # 4. Generate & Save Video Production Manifest
         manifest = {
@@ -1096,4 +1115,10 @@ class VideoRenderer:
         }
         if render_reel:
             out_map["reel_9x16"] = f"/media/{project_id}/reel_9x16.mp4"
+        write_project_progress(
+            project_id, 100.0, "completed",
+            "Video generation complete and ready for review!",
+            status="completed",
+            extra={"master_16x9": out_map["master_16x9"], "total_duration": round(total_time, 2)},
+        )
         return out_map

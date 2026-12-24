@@ -40,6 +40,10 @@ DEFAULT_TEST_CONNECTION_MAX_TOKENS = 128
 JSON_ROLES = ("script", "coo", "seo", "metadata", "reel", "email")
 
 
+class LLMProviderError(RuntimeError):
+    """Raised when an LLM provider fails and allow_fallback=False (non-silent strict mode)."""
+
+
 def _redact_secret(text: str, secret: str) -> str:
     """Strips an API key value from any log or error string."""
     if not text or not secret or len(secret.strip()) < 4:
@@ -111,6 +115,7 @@ class NemotronLLMProvider(BaseLLMProvider):
         timeout_seconds: Optional[float] = None,
         max_retries: int = 3,
         max_tokens: Optional[int] = None,
+        allow_fallback: Optional[bool] = None,
     ):
         self.api_key = os.getenv("NVIDIA_API_KEY", "") if api_key is None else api_key
         self.base_url = base_url.rstrip("/")
@@ -118,6 +123,8 @@ class NemotronLLMProvider(BaseLLMProvider):
         self.timeout_seconds = float(timeout_seconds if timeout_seconds is not None else NEMOTRON_TIMEOUT_SECONDS)
         self.max_retries = max_retries
         self.max_tokens = int(max_tokens if max_tokens is not None else NEMOTRON_MAX_TOKENS)
+        env_fb = os.getenv("LLM_ALLOW_FALLBACK", "true").strip().lower() in ("1", "true", "yes", "on")
+        self.allow_fallback = env_fb if allow_fallback is None else bool(allow_fallback)
         self.fallback_provider = HeuristicLLMProvider()
         self.last_usage: Optional[Dict[str, Any]] = None
 
@@ -199,9 +206,11 @@ class NemotronLLMProvider(BaseLLMProvider):
         role: str = "general",
         max_tokens: Optional[int] = None,
         expect_json: Optional[bool] = None,
+        allow_fallback: Optional[bool] = None,
     ) -> str:
         self.last_usage = None
         effective_max_tokens = int(max_tokens if max_tokens is not None else self.max_tokens)
+        effective_allow_fallback = self.allow_fallback if allow_fallback is None else bool(allow_fallback)
         want_json = _should_expect_json(system_prompt, role, expect_json)
         fallback_reason: Optional[str] = None
         last_finish_reason: Optional[str] = None
@@ -209,11 +218,24 @@ class NemotronLLMProvider(BaseLLMProvider):
 
         if not self.is_configured():
             fallback_reason = "NVIDIA_API_KEY not configured."
-            LOGGER.info("Nemotron API key not configured. Using Heuristic fallback.")
+            if not effective_allow_fallback:
+                self.last_usage = {
+                    "requested_provider": "nemotron",
+                    "actual_provider": None,
+                    "used_fallback": False,
+                    "fallback_warning": False,
+                    "attempted_model": self.model,
+                    "error": fallback_reason,
+                }
+                raise LLMProviderError(f"Nemotron generation failed (strict mode, fallback disabled): {fallback_reason}")
+            LOGGER.warning("Nemotron API key not configured. Explicitly falling back to HeuristicLLMProvider.")
             fallback_output = await self.fallback_provider.generate(prompt, system_prompt, role)
             usage_info = dict(self.fallback_provider.last_usage or {})
             usage_info.update({
+                "requested_provider": "nemotron",
+                "actual_provider": "heuristic",
                 "used_fallback": True,
+                "fallback_warning": True,
                 "fallback_reason": fallback_reason,
                 "attempted_model": self.model,
                 "error": fallback_reason,
@@ -347,11 +369,26 @@ class NemotronLLMProvider(BaseLLMProvider):
                     backoff *= 2.0
 
         fallback_reason = fallback_reason or "Nemotron generation failed or exhausted retries."
-        LOGGER.warning("Nemotron generation failed (%s). Falling back to HeuristicLLMProvider.", fallback_reason)
+        if not effective_allow_fallback:
+            self.last_usage = {
+                "requested_provider": "nemotron",
+                "actual_provider": None,
+                "used_fallback": False,
+                "fallback_warning": False,
+                "attempted_model": self.model,
+                "finish_reason": last_finish_reason,
+                "reasoning_tokens": last_reasoning_tokens,
+                "error": fallback_reason,
+            }
+            raise LLMProviderError(f"Nemotron generation failed (strict mode, fallback disabled): {fallback_reason}")
+        LOGGER.warning("Nemotron generation failed (%s). Explicitly falling back to HeuristicLLMProvider.", fallback_reason)
         fallback_output = await self.fallback_provider.generate(prompt, system_prompt, role)
         usage_info = dict(self.fallback_provider.last_usage or {})
         usage_info.update({
+            "requested_provider": "nemotron",
+            "actual_provider": "heuristic",
             "used_fallback": True,
+            "fallback_warning": True,
             "fallback_reason": fallback_reason,
             "attempted_model": self.model,
             "finish_reason": last_finish_reason,

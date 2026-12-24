@@ -10,28 +10,95 @@ import wave
 import numpy as np
 
 
+MOOD_PROGRESSIONS = {
+    "tech_pulse": {
+        "chord_len": 6.0,
+        "lfo_hz": 0.35,
+        "gain": 0.14,
+        "chords": [
+            [130.81, 164.81, 196.00, 246.94],  # Cmaj7
+            [110.00, 130.81, 164.81, 196.00],  # Am7
+            [87.31,  130.81, 164.81, 220.00],  # Fmaj7
+            [98.00,  146.83, 196.00, 246.94],  # G6
+        ],
+    },
+    "calm_acoustic": {
+        "chord_len": 9.0,
+        "lfo_hz": 0.15,
+        "gain": 0.12,
+        "chords": [
+            [146.83, 220.00, 293.66, 369.99],  # Dadd9
+            [123.47, 185.00, 246.94, 293.66],  # Bm7
+            [98.00,  146.83, 196.00, 246.94],  # Gmaj7
+            [110.00, 164.81, 220.00, 277.18],  # A
+        ],
+    },
+    "corporate_warm": {
+        "chord_len": 7.5,
+        "lfo_hz": 0.22,
+        "gain": 0.13,
+        "chords": [
+            [174.61, 220.00, 261.63, 329.63],  # Fmaj7
+            [130.81, 164.81, 196.00, 261.63],  # C
+            [146.83, 174.61, 220.00, 261.63],  # Dm7
+            [116.54, 174.61, 233.08, 293.66],  # Bbmaj7
+        ],
+    },
+    "neural_ambient": {
+        "chord_len": 10.0,
+        "lfo_hz": 0.18,
+        "gain": 0.14,
+        "chords": [
+            [110.00, 164.81, 220.00, 246.94],  # Asus2
+            [98.00,  146.83, 196.00, 246.94],  # Gmaj7
+            [87.31,  130.81, 196.00, 261.63],  # Fadd9
+            [82.41,  123.47, 164.81, 220.00],  # Esus4
+        ],
+    },
+    "editorial_soft": {
+        "chord_len": 8.5,
+        "lfo_hz": 0.16,
+        "gain": 0.11,
+        "chords": [
+            [196.00, 246.94, 293.66, 369.99],  # Gmaj7
+            [164.81, 196.00, 246.94, 293.66],  # Em7
+            [130.81, 164.81, 196.00, 246.94],  # Cmaj7
+            [146.83, 185.00, 220.00, 261.63],  # D7
+        ],
+    },
+    "upbeat_synth": {
+        "chord_len": 4.5,
+        "lfo_hz": 0.50,
+        "gain": 0.15,
+        "chords": [
+            [164.81, 207.65, 246.94, 329.63],  # E
+            [123.47, 185.00, 246.94, 329.63],  # Bsus4
+            [138.59, 164.81, 207.65, 246.94],  # C#m7
+            [110.00, 164.81, 207.65, 277.18],  # Amaj7
+        ],
+    },
+}
+
+
 def generate_ambient_bed(
     duration_seconds: float,
     output_path: str | Path,
     sample_rate: int = 24000,
+    mood: str = "tech_pulse",
 ) -> Path:
     """
-    Generates a warm, subtle ambient synth pad chord progression (Cmaj7 -> Am7 -> Fmaj7 -> G6)
-    with smooth envelope shaping so it sits cleanly underneath voiceover narration.
+    Generates a warm, subtle ambient synth pad matched to the selected video vibe mood
+    (`tech_pulse`, `calm_acoustic`, `corporate_warm`, `neural_ambient`, `editorial_soft`, `upbeat_synth`).
     """
     out_p = Path(output_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     dur = max(float(duration_seconds), 2.0)
     num_samples = int(sample_rate * dur)
 
+    preset = MOOD_PROGRESSIONS.get((mood or "tech_pulse").lower(), MOOD_PROGRESSIONS["tech_pulse"])
     t = np.arange(num_samples, dtype=np.float32) / float(sample_rate)
-    chord_len = 8.0
-    chords: List[List[float]] = [
-        [130.81, 164.81, 196.00, 246.94],  # Cmaj7
-        [110.00, 130.81, 164.81, 196.00],  # Am7
-        [87.31,  130.81, 164.81, 220.00],  # Fmaj7
-        [98.00,  146.83, 196.00, 246.94],  # G6
-    ]
+    chord_len = float(preset["chord_len"])
+    chords: List[List[float]] = preset["chords"]
 
     chord_idx = (t / chord_len).astype(np.int32) % len(chords)
     local_t = np.mod(t, chord_len)
@@ -52,7 +119,7 @@ def generate_ambient_bed(
         global_env[-fade_samples:] = ramp[::-1]
 
     # Gentle LFO shimmer
-    lfo = 0.85 + 0.15 * np.sin(2.0 * np.pi * 0.25 * t)
+    lfo = 0.85 + 0.15 * np.sin(2.0 * np.pi * float(preset["lfo_hz"]) * t)
 
     signal = np.zeros(num_samples, dtype=np.float32)
     for c_idx, freqs in enumerate(chords):
@@ -68,7 +135,7 @@ def generate_ambient_bed(
         signal[mask] = chord_sig / (len(freqs) * 1.35)
 
     # Keep subtle (-26 dB range before sidechain ducking)
-    pcm = np.clip(signal * chord_env * global_env * lfo * 0.14, -1.0, 1.0)
+    pcm = np.clip(signal * chord_env * global_env * lfo * float(preset["gain"]), -1.0, 1.0)
     pcm_i16 = (pcm * 32767.0).astype("<i2")
 
     with wave.open(str(out_p), "wb") as wf:

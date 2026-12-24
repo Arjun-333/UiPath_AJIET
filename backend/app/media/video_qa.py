@@ -654,6 +654,97 @@ class VideoQAService:
             LOGGER.warning("Audio metrics probe failed for %s: %s", media_path, exc)
         return metrics
 
+    def measure_motion_density(
+        self,
+        media_path: Path,
+        sample_fps: float = 1.0,
+        diff_threshold: float = 1.5,
+        max_static_seconds: float = 5.0,
+    ) -> Dict[str, Any]:
+        """
+        Automated anti-slideshow QA gate.
+        Samples lightweight grayscale frames at `sample_fps`, computes mean absolute pixel
+        difference between consecutive frames, and flags any static stretch > max_static_seconds.
+        """
+        result: Dict[str, Any] = {
+            "sampled_frames": 0,
+            "active_pairs": 0,
+            "motion_pct": 0.0,
+            "avg_frame_diff": 0.0,
+            "longest_static_interval_sec": 0.0,
+            "static_intervals": [],
+            "max_static_seconds": float(max_static_seconds),
+            "passed": False,
+        }
+        if not media_path.exists() or sample_fps <= 0:
+            result["error"] = "Missing media file or invalid sample_fps."
+            return result
+
+        step_sec = 1.0 / float(sample_fps)
+        with tempfile.TemporaryDirectory(prefix="autonomia_motion_qa_") as tmp:
+            pattern = str(Path(tmp) / "f_%05d.png")
+            proc = subprocess.run(
+                [
+                    self.ffmpeg_exe, "-v", "error", "-i", str(media_path),
+                    "-vf", f"fps={sample_fps},scale=160:90,format=gray",
+                    pattern,
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=180,
+            )
+            if proc.returncode != 0:
+                result["error"] = (proc.stderr or "FFmpeg frame sampling failed.").strip()[:300]
+                return result
+
+            frames = sorted(Path(tmp).glob("f_*.png"))
+            result["sampled_frames"] = len(frames)
+            if len(frames) < 2:
+                result["error"] = "Not enough sampled frames to measure motion."
+                return result
+
+            diffs: List[float] = []
+            prev_img = Image.open(frames[0]).convert("L")
+            for fpath in frames[1:]:
+                cur_img = Image.open(fpath).convert("L")
+                delta = ImageChops.difference(prev_img, cur_img)
+                mean_diff = float(ImageStat.Stat(delta).mean[0])
+                diffs.append(mean_diff)
+                prev_img = cur_img
+
+        active_pairs = sum(1 for d in diffs if d >= diff_threshold)
+        static_intervals: List[List[float]] = []
+        run_start: Optional[int] = None
+        longest_run = 0
+        for idx, d in enumerate(diffs):
+            if d < diff_threshold:
+                if run_start is None:
+                    run_start = idx
+            else:
+                if run_start is not None:
+                    run_len = idx - run_start
+                    longest_run = max(longest_run, run_len)
+                    if run_len * step_sec > max_static_seconds:
+                        static_intervals.append([round(run_start * step_sec, 2), round(idx * step_sec, 2)])
+                    run_start = None
+        if run_start is not None:
+            run_len = len(diffs) - run_start
+            longest_run = max(longest_run, run_len)
+            if run_len * step_sec > max_static_seconds:
+                static_intervals.append([round(run_start * step_sec, 2), round(len(diffs) * step_sec, 2)])
+
+        longest_static_sec = round(longest_run * step_sec, 2)
+        result.update({
+            "active_pairs": active_pairs,
+            "motion_pct": round((active_pairs / float(len(diffs))) * 100.0, 2),
+            "avg_frame_diff": round(sum(diffs) / float(len(diffs)), 3),
+            "longest_static_interval_sec": longest_static_sec,
+            "static_intervals": static_intervals,
+            "passed": longest_static_sec <= max_static_seconds,
+        })
+        return result
+
     def inspect_subtitles(self, manifest: Dict[str, Any], project_dir: Path) -> Tuple[List[Dict[str, Any]], float]:
         """Validates subtitles for overlapping times, safe margin overflow, and spoken word alignment."""
         defects = []
