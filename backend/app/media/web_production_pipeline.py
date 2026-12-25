@@ -29,7 +29,7 @@ from backend.app.media.subtitle_generator import SubtitleGenerator
 from backend.app.media.tts_engine import TTSEngine, apply_vocal_warmth_master
 from backend.app.media.vibe_presets import get_vibe_preset, write_project_progress
 
-ENGINE_VERSION = "v2_dynamic_beats"
+ENGINE_VERSION = "v3_word_synced"
 MAX_PARALLEL_RENDERS = 2
 _RENDER_SEMAPHORE: Optional[asyncio.Semaphore] = None
 _ACTIVE_JOBS: Dict[str, str] = {}
@@ -77,7 +77,16 @@ def pick_balanced_vibe(project_id: str) -> Dict[str, Any]:
     return get_vibe_preset(rotation[sum(ord(c) for c in project_id) % len(rotation)])
 
 
-def _discover_env_images() -> List[Path]:
+import random
+
+ENV_HISTORY_PATH = Path(PROJECTS_DIR).parent / "env_usage_history.json"
+
+
+def _discover_env_images(project_id: str = "", reserve_count: int = 0) -> List[Path]:
+    """
+    Returns verified 16:9 environment assets ordered by LEAST-RECENTLY-USED across episodes
+    with deterministic per-project shuffling, preventing repeated hero openers and in-episode repeats.
+    """
     candidates: List[Path] = []
     seen = set()
     roots = [
@@ -96,6 +105,31 @@ def _discover_env_images() -> List[Path]:
             if p.stat().st_size > 20_000:
                 seen.add(p.name)
                 candidates.append(p)
+    if not candidates:
+        return []
+
+    history: Dict[str, Any] = {}
+    if ENV_HISTORY_PATH.exists():
+        try:
+            history = json.loads(ENV_HISTORY_PATH.read_text(encoding="utf-8")) or {}
+        except Exception:
+            history = {}
+
+    rng = random.Random(project_id or "default")
+    tie = {p.name: rng.random() for p in candidates}
+    candidates.sort(key=lambda p: (int((history.get(p.name) or {}).get("count", 0)), tie[p.name]))
+
+    if project_id and reserve_count > 0:
+        for p in candidates[:min(reserve_count, len(candidates))]:
+            entry = history.get(p.name) or {"count": 0}
+            entry["count"] = int(entry.get("count", 0)) + 1
+            entry["last_project"] = project_id
+            history[p.name] = entry
+        try:
+            ENV_HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+            ENV_HISTORY_PATH.write_text(json.dumps(history, indent=2), encoding="utf-8")
+        except Exception:
+            pass
     return candidates
 
 
@@ -128,13 +162,73 @@ def _split_chunks(text: str) -> List[str]:
     return chunks
 
 
+def _clip_words(text: str, max_len: int = 86) -> str:
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if len(t) <= max_len:
+        return t
+    cut = t[:max_len].rsplit(" ", 1)[0].rstrip(".,;:!?—–-")
+    return (cut or t[:max_len]) + "..."
+
+
 def _clean_headline(text: str, max_words: int = 6) -> str:
-    stop = {"the", "and", "or", "to", "of", "in", "a", "an", "for", "with", "from", "that", "this", "is", "are", "on", "at", "by", "as", "into"}
+    stop = {"the", "and", "or", "to", "of", "in", "a", "an", "for", "with", "from", "that", "this", "is", "are", "on", "at", "by", "as", "into", "we", "our", "it", "can", "will", "not", "be", "have", "has", "also"}
     words = [w.strip(".,;:!?") for w in (text or "").split() if w.strip(".,;:!?")]
     words = words[:max_words]
     while len(words) > 2 and words[-1].lower() in stop:
         words.pop()
     return " ".join(words) or "Key Concept"
+
+
+def _extract_topic_keywords(scenes: List[Dict[str, Any]], max_items: int = 4) -> List[str]:
+    """Pulls clean concise topic labels from scene titles (never raw intro sentences!)."""
+    out: List[str] = []
+    skip = {"introduction", "recap", "conclusion", "recap and conclusion", "overview"}
+    for sc in scenes:
+        raw = re.sub(r"^Scene\s+\d+\s*[—–\-:]\s*", "", str(sc.get("title") or ""), flags=re.IGNORECASE).strip()
+        raw = re.sub(r"^(Understanding|Practical Demonstration:?|Building a Practical|Getting Started with)\s+", "", raw, flags=re.IGNORECASE).strip()
+        if not raw or raw.lower() in skip:
+            continue
+        short = _clip_words(_clean_headline(raw, 3), 26).rstrip(".")
+        if short and short not in out:
+            out.append(short)
+        if len(out) >= max_items:
+            break
+    return out or ["Automation", "Workflows", "Best Practices"]
+
+
+def _align_beats_to_word_timings(
+    grouped: List[str],
+    word_timings: List[Dict[str, Any]],
+    start_sec: float,
+    dur_sec: float,
+) -> List[tuple[float, float]]:
+    """Binds beat boundaries strictly to actual TTS word_timings offsets when available."""
+    n = len(grouped)
+    if n == 0:
+        return []
+    wcs = [max(1, len(g.split())) for g in grouped]
+    total_w = float(sum(wcs))
+    if not word_timings or len(word_timings) < n * 2:
+        spans, cur = [], start_sec
+        for i, wc in enumerate(wcs):
+            end = start_sec + dur_sec if i == n - 1 else cur + dur_sec * (wc / total_w)
+            spans.append((cur, end))
+            cur = end
+        return spans
+
+    t_len = len(word_timings)
+    spans, cur_start, word_acc = [], start_sec, 0
+    for i, wc in enumerate(wcs):
+        word_acc += wc
+        if i == n - 1:
+            end = start_sec + dur_sec
+        else:
+            ti = min(t_len - 1, max(0, int(round((word_acc / total_w) * t_len))))
+            end = start_sec + float(word_timings[ti].get("offset_sec", 0.0))
+            end = max(cur_start + 1.8, min(start_sec + dur_sec - 1.5, end))
+        spans.append((cur_start, end))
+        cur_start = end
+    return spans
 
 
 def build_dynamic_beats_for_scene(
@@ -147,29 +241,25 @@ def build_dynamic_beats_for_scene(
     env_pool: List[Path],
     env_cursor: int,
     prev_kind: str,
+    word_timings: Optional[List[Dict[str, Any]]] = None,
+    hero_keywords: Optional[List[str]] = None,
 ) -> tuple[List[Dict[str, Any]], int, str]:
-    """Splits a scene into punchy 5-8s dynamic beats with rotating motion templates."""
+    """Splits a scene into punchy 5-8s dynamic beats aligned to real TTS word_timings."""
     chunks = _split_chunks(narration)
-    n_beats = max(2, min(len(chunks), max(2, int(round(dur_sec / 6.5)))))
-    # Merge/regroup evenly to match n_beats
+    n_beats = max(2, min(len(chunks), max(2, int(round(dur_sec / 6.8)))))
     grouped: List[str] = []
     step = len(chunks) / float(n_beats)
     for i in range(n_beats):
         a = int(round(i * step))
         b = int(round((i + 1) * step))
-        piece = " ".join(chunks[a:max(a + 1, b)]).strip()
-        grouped.append(piece or sc_title)
+        grouped.append(" ".join(chunks[a:max(a + 1, b)]).strip() or sc_title)
 
-    # Proportional duration by word count (guarantees natural narration sync!)
-    wcs = [max(1, len(g.split())) for g in grouped]
-    wsum = float(sum(wcs))
+    spans = _align_beats_to_word_timings(grouped, word_timings or [], start_sec, dur_sec)
     beats: List[Dict[str, Any]] = []
-    cur = start_sec
     last_kind = prev_kind
 
     for bi, txt in enumerate(grouped):
-        b_dur = dur_sec * (wcs[bi] / wsum)
-        b_end = (start_sec + dur_sec) if bi == n_beats - 1 else (cur + b_dur)
+        b_start, b_end = spans[bi]
 
         if scene_idx == 0 and bi == 0:
             kind = "hero_env"
@@ -182,44 +272,49 @@ def build_dynamic_beats_for_scene(
                 kind = BEAT_ROTATION[(pick_idx + 1) % len(BEAT_ROTATION)]
         last_kind = kind
 
-        # Give ~50% of beats rich AI environment backdrops (rotating uniquely)
+        # Use 1 unique AI environment backdrop per narrative section (zero repeats inside an episode!)
         env_img = ""
-        if env_pool and (kind == "hero_env" or bi % 2 == 0):
-            env_img = str(env_pool[env_cursor % len(env_pool)])
+        if env_pool and (kind == "hero_env" or (bi == 0 and env_cursor < len(env_pool))):
+            env_img = str(env_pool[env_cursor])
             env_cursor += 1
 
-        clauses = [c.strip() for c in re.split(r"[,:;—–]+|\.\s+", txt) if len(c.strip()) >= 6]
+        clauses = [c.strip() for c in re.split(r"[,:;—–]+|\.\s+", txt) if len(c.strip()) >= 8]
+        # Prefer substantive clauses over conversational fillers for flow nodes
+        rich = [c for c in clauses if not re.match(r"^(when we|if we|now let|so remember|in simple|first let|we don't|it is a)\b", c, flags=re.IGNORECASE)]
+        src_clauses = rich if len(rich) >= 2 else clauses
+
         if kind == "flow_pipeline":
-            items = [_clean_headline(c, 3) for c in clauses[:4]]
+            items = [_clean_headline(c, 3) for c in src_clauses[:4]]
             while len(items) < 3:
-                items.append(["Trigger", "Automate", "Complete"][len(items)])
+                items.append(["Trigger", "Process", "Result"][len(items)])
         elif kind == "split_compare":
-            items = [clauses[0][:56] if clauses else "Manual steps",
-                     clauses[1][:56] if len(clauses) > 1 else "Automated UiPath flow"]
+            items = [_clip_words(src_clauses[0], 58) if src_clauses else "Manual steps",
+                     _clip_words(src_clauses[1], 58) if len(src_clauses) > 1 else "Automated UiPath flow"]
         else:
-            items = [c[:78] for c in clauses[:4]] or [txt[:78]]
+            items = [_clip_words(c, 82) for c in src_clauses[:4]] or [_clip_words(txt, 82)]
 
         clean_sc_title = re.sub(r"^Scene\s+\d+\s*[—–\-:]\s*", "", sc_title, flags=re.IGNORECASE).strip() or sc_title
-        headline = clean_sc_title if bi == 0 else _clean_headline(txt, 6)
+        headline = clean_sc_title if bi == 0 else _clean_headline(src_clauses[0] if src_clauses else txt, 6)
         show_otto = (bi == n_beats - 1 and scene_idx % 2 == 1) or (scene_idx == total_scenes - 1 and bi == n_beats - 1)
-        otto_tip = (f"Pro tip: {clauses[0][:62]}!" if show_otto and clauses else ("Great job completing this tutorial!" if show_otto else ""))
+        otto_tip = (f"Pro tip: {_clip_words(src_clauses[0], 58)}!" if show_otto and src_clauses else ("Great job completing this tutorial!" if show_otto else ""))
 
         beats.append({
             "kind": kind,
-            "start": round(cur, 3),
+            "start": round(b_start, 3),
             "end": round(b_end, 3),
             "tag": f"SCENE {scene_idx + 1} • BEAT {bi + 1}/{n_beats}",
             "chapter": f"Scene {scene_idx + 1} • {clean_sc_title}",
             "headline": headline,
-            "body": txt[:145],
-            "codeLine": f'{_clean_headline(clean_sc_title, 2).replace(" ", "")}("{_clean_headline(txt, 3)}")',
+            "body": _clip_words(txt, 138),
+            "codeLine": f'{_clean_headline(clean_sc_title, 2).replace(" ", "")}("{_clean_headline(src_clauses[0] if src_clauses else txt, 3)}")',
             "items": items,
+            "keywords": hero_keywords or [] if kind == "hero_env" else [],
+            "highlights": hero_keywords[:3] if (kind == "hero_env" and hero_keywords) else [],
             "envImagePath": env_img,
             "ottoTip": otto_tip,
             "ottoSide": "left" if (scene_idx + bi) % 2 == 0 else "right",
             "celebrate": scene_idx == total_scenes - 1 and bi == n_beats - 1,
         })
-        cur = b_end
 
     return beats, env_cursor, last_kind
 
@@ -242,8 +337,9 @@ def _run_pipeline_sync(
     if not raw_scenes:
         raise ValueError("No scenes found in script.")
 
-    env_pool = _discover_env_images()
     n = len(raw_scenes)
+    env_pool = _discover_env_images(project_id=project_id, reserve_count=n)
+    hero_keywords = _extract_topic_keywords(raw_scenes, max_items=4)
     tts = TTSEngine(
         voice=voice or DEFAULT_SERIES_VOICE,
         rate=DEFAULT_SERIES_RATE,
@@ -312,7 +408,8 @@ def _run_pipeline_sync(
 
         d = _wav_dur(sw)
         sc_beats, env_cursor, prev_kind = build_dynamic_beats_for_scene(
-            idx, n, sc_title, narration, cursor, d, env_pool, env_cursor, prev_kind
+            idx, n, sc_title, narration, cursor, d, env_pool, env_cursor, prev_kind,
+            word_timings=merged_t, hero_keywords=hero_keywords,
         )
         all_beats.extend(sc_beats)
         # Subtle transition SFX on beat cuts (capped for clean pacing)

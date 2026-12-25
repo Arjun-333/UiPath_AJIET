@@ -151,7 +151,7 @@ function buildHtml(cfg) {
   .tag { display: inline-block; padding: 6px 18px; border-radius: 999px; background: ${th.tagBg}; border: 1.5px solid ${th.accent}; color: ${th.tagText}; font-size: 13px; font-weight: 900; letter-spacing: 1.4px; margin-bottom: 16px; }
   .big-title { font-size: 62px; font-weight: 800; line-height: 1.08; margin-bottom: 18px; max-width: 1220px; }
   .h2 { font-size: 46px; font-weight: 800; line-height: 1.14; margin-bottom: 20px; max-width: 1180px; }
-  .card { background: ${th.cardBg}; border: 2px solid ${th.cardBorder}; border-radius: 20px; padding: 28px 34px; box-shadow: 0 18px 36px rgba(0,0,0,0.16); backdrop-filter: blur(10px); }
+  .card { background: ${th.cardBg}; border: 2px solid ${th.cardBorder}; border-radius: 20px; padding: 28px 34px; box-shadow: 0 18px 36px rgba(0,0,0,0.16); }
   .term { width: 1020px; background: ${th.codeBg}; border: 2.5px solid ${th.accent}; border-radius: 18px; overflow: hidden; box-shadow: 0 22px 46px rgba(0,0,0,0.30); text-align: left; }
   .term-head { height: 42px; background: rgba(255,255,255,0.06); padding: 0 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.10); }
   .term-dots span { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
@@ -177,10 +177,6 @@ function buildHtml(cfg) {
   </style></head><body>
   <div class="topbar">
     <div class="brand"><span class="brand-dot"></span>UiPath Community AJIET</div>
-    <div class="top-right">
-      <div class="prov-badge" id="topBadge">UIPATH TUTORIAL</div>
-      <div class="chapter-pill" id="topChapter">Scene 1</div>
-    </div>
   </div>
   <div class="viewport">
     <img class="env-bg" id="envBg" src="" alt="" />
@@ -224,6 +220,13 @@ function buildHtml(cfg) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;flex-shrink:0;">' + (p[name] || p.check) + '</svg>';
   };
 
+  const clipWords = (s, maxLen = 60) => {
+    const t = String(s || '').trim();
+    if (t.length <= maxLen) return t;
+    const cut = t.slice(0, maxLen).replace(/\s+\S*$/, '').replace(/[.,;:!?—–-]+$/, '');
+    return (cut || t.slice(0, maxLen)) + '...';
+  };
+
   function renderBeatMarkup(b) {
     const fg = b.envImagePath ? '#f8fafc' : TH.ink;
     const subFg = b.envImagePath ? '#e2e8f0' : TH.sub;
@@ -232,23 +235,23 @@ function buildHtml(cfg) {
     const items = b.items || [];
 
     if (b.kind === 'hero_env') {
+      const chips = (b.keywords && b.keywords.length ? b.keywords : items).slice(0, 4);
       return \`<div style="display:grid;grid-template-columns:1.12fr 0.88fr;gap:48px;align-items:center;text-align:left;width:100%;max-width:1420px;">
         <div id="anim_left">
           <span class="tag">\${escHtml(DATA.epBadge)}</span>
           <div class="big-title" style="color:\${b.envImagePath && TH.light ? '#0f172a' : fg};">\${escHtml(DATA.title)}</div>
-          <div style="font-size:23px;color:\${b.envImagePath && TH.light ? '#334155' : subFg};margin-bottom:24px;">\${escHtml(b.body || '')}</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">\${items.slice(0,4).map(it => \`<span class="prov-badge" style="font-size:14px;padding:7px 16px;">\${escHtml(it.slice(0,26))}</span>\`).join('')}</div>
+          <div style="font-size:23px;color:\${b.envImagePath && TH.light ? '#334155' : subFg};margin-bottom:24px;">\${escHtml(clipWords(b.body || '', 120))}</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">\${chips.map(it => \`<span class="prov-badge" style="font-size:14px;padding:7px 16px;">\${escHtml(clipWords(it, 26))}</span>\`).join('')}</div>
         </div>
         <div id="anim_right" class="card" style="padding:26px;border-color:\${TH.accent};">
           <div style="display:flex;align-items:center;gap:8px;font-weight:900;color:\${TH.accent};margin-bottom:14px;font-size:16px;letter-spacing:1px;">\${ico('spark', 18, TH.accent)}<span>HIGHLIGHTS</span></div>
-          <div style="display:flex;flex-direction:column;gap:12px;font-size:19px;line-height:1.5;font-weight:600;">\${items.slice(0,3).map(it => \`<div style="display:flex;align-items:flex-start;gap:10px;"><span style="width:7px;height:7px;border-radius:50%;background:\${TH.accent};margin-top:10px;flex-shrink:0;"></span><span>\${escHtml(it.slice(0,62))}</span></div>\`).join('')}</div>
+          <div style="display:flex;flex-direction:column;gap:12px;font-size:19px;line-height:1.5;font-weight:600;">\${(b.highlights && b.highlights.length ? b.highlights : items).slice(0,3).map(it => \`<div style="display:flex;align-items:flex-start;gap:10px;"><span style="width:7px;height:7px;border-radius:50%;background:\${TH.accent};margin-top:10px;flex-shrink:0;"></span><span>\${escHtml(clipWords(it, 70))}</span></div>\`).join('')}</div>
         </div>
       </div>\`;
     }
 
     if (b.kind === 'kinetic_callout') {
       return \`<div id="anim_pop" style="max-width:1200px;">
-        <span class="tag">\${tagTxt}</span>
         <div class="big-title" style="color:\${fg};font-size:66px;text-shadow:\${b.envImagePath?'0 6px 24px rgba(0,0,0,0.45)':'none'};">\${title}</div>
         <div id="anim_bar" style="height:8px;width:0%;max-width:460px;margin:0 auto 24px;border-radius:999px;background:linear-gradient(90deg,\${TH.accent},\${TH.accent2});"></div>
         <div style="font-size:26px;font-weight:600;color:\${subFg};max-width:960px;margin:0 auto;line-height:1.45;">\${escHtml(b.body || '')}</div>
@@ -257,7 +260,6 @@ function buildHtml(cfg) {
 
     if (b.kind === 'typing_terminal') {
       return \`<div style="display:flex;flex-direction:column;align-items:center;">
-        <span class="tag">\${tagTxt}</span>
         <div class="h2" style="color:\${fg};">\${title}</div>
         <div class="term" id="termBox">
           <div class="term-head">
@@ -284,11 +286,10 @@ function buildHtml(cfg) {
         <div class="flow-node" id="fn_\${idx}" style="opacity:0;display:flex;flex-direction:column;align-items:center;gap:8px;">
           <div style="width:42px;height:42px;border-radius:12px;background:\${TH.tagBg};border:1.5px solid \${TH.accent};display:flex;align-items:center;justify-content:center;">\${ico(nodeIcons[idx % 4], 20, TH.accent)}</div>
           <div style="font-size:11px;font-weight:900;color:\${TH.accent};letter-spacing:1.2px;">STEP \${idx+1}</div>
-          <div style="font-size:20px;font-weight:800;color:\${TH.ink};">\${escHtml(nd.slice(0,26))}</div>
+          <div style="font-size:20px;font-weight:800;color:\${TH.ink};">\${escHtml(clipWords(nd, 28))}</div>
         </div>
         \${idx < nodes.length - 1 ? \`<div class="flow-link"><div class="flow-packet" id="fp_\${idx}" style="left:0px;"></div></div>\` : ''}\`).join('');
       return \`<div style="display:flex;flex-direction:column;align-items:center;">
-        <span class="tag">\${tagTxt}</span>
         <div class="h2" style="color:\${fg};">\${title}</div>
         <div class="flow-wrap">\${html}</div>
         <div style="margin-top:26px;font-size:22px;color:\${subFg};font-weight:600;max-width:960px;">\${escHtml(b.body || '')}</div>
@@ -299,7 +300,6 @@ function buildHtml(cfg) {
       const left = items[0] || 'Manual Approach';
       const right = items[1] || 'Automated UiPath Flow';
       return \`<div style="display:flex;flex-direction:column;align-items:center;width:100%;">
-        <span class="tag">\${tagTxt}</span>
         <div class="h2" style="color:\${fg};">\${title}</div>
         <div class="split-wrap">
           <div class="card" id="sp_l" style="border-color:#94a3b8;padding:34px;opacity:0;">
@@ -318,12 +318,11 @@ function buildHtml(cfg) {
     // checklist_tick (default energetic progress list)
     const rows = (items.length ? items : [b.body || b.headline || 'Complete workflow']).slice(0, 4);
     return \`<div style="display:flex;flex-direction:column;align-items:center;width:100%;gap:14px;">
-      <span class="tag" style="margin-bottom:6px;">\${tagTxt}</span>
       <div class="h2" style="color:\${fg};margin-bottom:8px;">\${title}</div>
       \${rows.map((r, i) => \`
         <div class="check-row" id="ck_\${i}" style="opacity:0;">
           <div class="check-dot" id="ckd_\${i}" style="background:\${TH.tagBg};color:\${TH.ok};border:2px solid \${TH.ok};">\${ico('check', 18, TH.ok)}</div>
-          <span>\${escHtml(r.slice(0,82))}</span>
+          <span>\${escHtml(clipWords(r, 86))}</span>
         </div>\`).join('')}
     </div>\`;
   }
@@ -362,10 +361,6 @@ function buildHtml(cfg) {
     if (bi !== lastBeatIdx) {
       lastBeatIdx = bi;
       $('stageCanvas').innerHTML = renderBeatMarkup(b);
-      const badge = $('topBadge');
-      badge.textContent = b.badge || (b.envImagePath ? 'AI-ENHANCED ENVIRONMENT' : (b.kind === 'typing_terminal' ? 'SIMULATED UI ACTION' : 'ANIMATED CONCEPT'));
-      badge.className = 'prov-badge ' + (b.envImagePath ? 'env' : (b.kind === 'typing_terminal' ? 'sim' : ''));
-      $('topChapter').textContent = b.chapter || ('Beat ' + (bi + 1));
 
       const envKey = b.envImagePath || '';
       if (envKey !== lastEnvKey) {
@@ -493,32 +488,65 @@ function buildHtml(cfg) {
 const cfg = JSON.parse(fs.readFileSync(process.argv[2], 'utf-8'));
 const { ffmpegBin, outputVideoPath, totalDur, renderFps = 20, outFps = 30 } = cfg;
 const totalFrames = Math.max(1, Math.round(totalDur * renderFps));
+const workers = Math.max(1, Math.min(4, cfg.workers || (totalFrames > 600 ? 3 : 1)));
+const html = buildHtml(cfg);
 
-fs.mkdirSync(path.dirname(outputVideoPath), { recursive: true });
-const ff = spawn(ffmpegBin, [
-  '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(renderFps), '-i', '-',
-  '-vf', `fps=${outFps},format=yuv420p`,
-  '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-r', String(outFps),
-  '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-an', outputVideoPath,
-], { stdio: ['pipe', 'ignore', 'pipe'] });
-let ffErr = '';
-ff.stderr.on('data', d => { ffErr += d.toString(); if (ffErr.length > 3000) ffErr = ffErr.slice(-3000); });
+const outDir = path.dirname(outputVideoPath);
+fs.mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch({
   executablePath: '/usr/bin/google-chrome', headless: true,
   args: ['--no-sandbox', '--disable-setuid-sandbox'],
 });
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
-await page.setContent(buildHtml(cfg), { waitUntil: 'load' });
 
-for (let i = 0; i < totalFrames; i++) {
-  const t = i / renderFps;
-  await page.evaluate(({ t, totalDur }) => window.setFrame(t, totalDur), { t, totalDur });
-  const buf = await page.screenshot({ type: 'jpeg', quality: 88, fullPage: false });
-  if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
+async function renderShard(idx, startFrame, endFrame, shardPath) {
+  const ff = spawn(ffmpegBin, [
+    '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(renderFps), '-i', '-',
+    '-vf', `fps=${outFps},format=yuv420p`,
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-r', String(outFps),
+    '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-an', shardPath,
+  ], { stdio: ['pipe', 'ignore', 'pipe'] });
+  let ffErr = '';
+  ff.stderr.on('data', d => { ffErr += d.toString(); if (ffErr.length > 2000) ffErr = ffErr.slice(-2000); });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  await page.setContent(html, { waitUntil: 'load' });
+  for (let i = startFrame; i < endFrame; i++) {
+    const t = i / renderFps;
+    await page.evaluate(({ t, totalDur }) => window.setFrame(t, totalDur), { t, totalDur });
+    const buf = await page.screenshot({ type: 'jpeg', quality: 88, fullPage: false });
+    if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
+  }
+  ff.stdin.end();
+  await page.close();
+  const code = await new Promise(r => ff.on('close', r));
+  if (code !== 0) { console.error(`[shard ${idx}]`, ffErr); process.exit(code || 1); }
 }
-ff.stdin.end();
+
+if (workers === 1) {
+  await renderShard(0, 0, totalFrames, outputVideoPath);
+} else {
+  const shardSize = Math.ceil(totalFrames / workers);
+  const shardPaths = [];
+  const tasks = [];
+  for (let w = 0; w < workers; w++) {
+    const s = w * shardSize;
+    const e = Math.min(totalFrames, s + shardSize);
+    if (s >= e) continue;
+    const sp = path.join(outDir, `shard_${w}.mp4`);
+    shardPaths.push(sp);
+    tasks.push(renderShard(w, s, e, sp));
+  }
+  await Promise.all(tasks);
+  const listPath = path.join(outDir, 'shards.txt');
+  fs.writeFileSync(listPath, shardPaths.map(p => `file '${p.replace(/'/g, "'\\''")}'\n`).join(''));
+  const cat = spawn(ffmpegBin, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outputVideoPath], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let catErr = '';
+  cat.stderr.on('data', d => { catErr += d.toString(); if (catErr.length > 2000) catErr = catErr.slice(-2000); });
+  const cCode = await new Promise(r => cat.on('close', r));
+  for (const sp of shardPaths) fs.rmSync(sp, { force: true });
+  fs.rmSync(listPath, { force: true });
+  if (cCode !== 0) { console.error(catErr); process.exit(cCode || 1); }
+}
+
 await browser.close();
-const code = await new Promise(r => ff.on('close', r));
-if (code !== 0) { console.error(ffErr); process.exit(code || 1); }
-console.log(JSON.stringify({ ok: true, frames: totalFrames, totalDur, beats: (cfg.beats || []).length, engine: 'v2_dynamic_beats', outputVideoPath }));
+console.log(JSON.stringify({ ok: true, frames: totalFrames, totalDur, workers, beats: (cfg.beats || []).length, engine: 'v4_turbo', outputVideoPath }));
