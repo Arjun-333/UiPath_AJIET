@@ -37,17 +37,85 @@ def load_character_map() -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def _write_story_sfx(path: Path, dur: float, buzz_times: List[float], ding_times: List[float], sr: int = 48000) -> None:
-    buf = np.zeros(int(dur * sr), dtype=np.float32)
+def _write_story_sfx(
+    path: Path,
+    dur: float,
+    buzz_times: List[float],
+    ding_times: List[float],
+    whoosh_times: List[float] | None = None,
+    thud_times: List[float] | None = None,
+    counter_windows: List[tuple[float, float]] | None = None,
+    pop_times: List[float] | None = None,
+    rain_windows: List[tuple[float, float]] | None = None,
+    sr: int = 48000,
+) -> None:
+    rng = np.random.default_rng(42)
+    n = int(dur * sr)
+    buf = np.zeros(n, dtype=np.float32)
+
+    # Soft filtered rain bed for rainy scenes
+    for rs, re_t in (rain_windows or []):
+        si, ei = max(0, int(rs * sr)), min(n, int(re_t * sr))
+        if ei - si > sr // 4:
+            ln = ei - si
+            noise = rng.normal(0.0, 1.0, ln).astype(np.float32)
+            # Simple moving-average smoothing -> gentle rain patter
+            k = np.ones(14, dtype=np.float32) / 14.0
+            rain = np.convolve(noise, k, mode="same")
+            env = np.ones(ln, dtype=np.float32)
+            fd = min(ln // 4, int(0.45 * sr))
+            env[:fd] = np.linspace(0.0, 1.0, fd)
+            env[-fd:] = np.linspace(1.0, 0.0, fd)
+            buf[si:ei] += 0.095 * rain * env
+
+    # Subtle cut whoosh on scene transitions
+    for wt in (whoosh_times or []):
+        wi, wl = int(max(0.0, wt - 0.14) * sr), int(0.28 * sr)
+        if 0 <= wi and wi + wl < n:
+            noise = rng.normal(0.0, 1.0, wl).astype(np.float32)
+            k = np.ones(22, dtype=np.float32) / 22.0
+            sw = np.convolve(noise, k, mode="same")
+            env = np.sin(np.linspace(0, np.pi, wl)) ** 1.6
+            buf[wi:wi + wl] += 0.18 * sw * env
+
+    # Heavy stamp thud synced to ERROR! / CRASH! stamp pop
+    for tt0 in (thud_times or []):
+        ti, tl = int(tt0 * sr), int(0.24 * sr)
+        if 0 <= ti and ti + tl < n:
+            tt = np.linspace(0, 0.24, tl, endpoint=False)
+            freq = 105.0 * np.exp(-tt * 9.0) + 38.0
+            phase = 2 * np.pi * np.cumsum(freq) / sr
+            buf[ti:ti + tl] += 0.30 * np.sin(phase) * np.exp(-tt * 14.0)
+
+    # Rapid ascending ticks while counter_win climbs
+    for cs, cd in (counter_windows or []):
+        tick_span = min(3.2, max(0.8, cd * 0.72))
+        num_ticks = 12
+        for k_i in range(num_ticks):
+            tk = cs + 0.12 + (k_i / num_ticks) * tick_span
+            ti, tl = int(tk * sr), int(0.045 * sr)
+            if 0 <= ti and ti + tl < n:
+                tt = np.linspace(0, 0.045, tl, endpoint=False)
+                f_hz = 740.0 + k_i * 52.0
+                buf[ti:ti + tl] += 0.095 * np.sin(2 * np.pi * f_hz * tt) * np.exp(-tt * 75.0)
+
+    # Crisp confetti pop burst
+    for pt in (pop_times or []):
+        pi, pl = int(pt * sr), int(0.16 * sr)
+        if 0 <= pi and pi + pl < n:
+            noise = rng.normal(0.0, 1.0, pl).astype(np.float32)
+            tt = np.linspace(0, 0.16, pl, endpoint=False)
+            buf[pi:pi + pl] += 0.18 * noise * np.exp(-tt * 38.0) + 0.14 * np.sin(2 * np.pi * 520 * tt) * np.exp(-tt * 28.0)
+
     for bt in buzz_times:
         bi, bl = int(bt * sr), int(0.28 * sr)
-        if 0 <= bi and bi + bl < len(buf):
+        if 0 <= bi and bi + bl < n:
             tt = np.linspace(0, 0.28, bl, endpoint=False)
             buf[bi:bi + bl] += 0.22 * np.sin(2 * np.pi * 145 * tt) * np.exp(-tt * 7.0)
     for dt in ding_times:
         for off, freq in [(0.0, 1175), (0.11, 1568), (0.22, 2093)]:
             di, dl = int((dt + off) * sr), int(0.45 * sr)
-            if 0 <= di and di + dl < len(buf):
+            if 0 <= di and di + dl < n:
                 tt = np.linspace(0, 0.45, dl, endpoint=False)
                 buf[di:di + dl] += 0.20 * np.sin(2 * np.pi * freq * tt) * np.exp(-tt * 8.5)
     pcm = (np.clip(buf, -0.95, 0.95) * 32767).astype(np.int16)
@@ -58,28 +126,66 @@ def _write_story_sfx(path: Path, dur: float, buzz_times: List[float], ding_times
         ww.writeframes(np.stack([pcm, pcm], axis=1).reshape(-1).tobytes())
 
 
+def _speaker_voice_profile(
+    speaker: str,
+    characters: List[Dict[str, Any]],
+    fallback_voice: str,
+    base_rate: str,
+    base_pitch: str,
+) -> tuple[str, str, str]:
+    """Return (voice, rate, pitch) for multi-voice storytelling — 100% free Edge TTS."""
+    if speaker == "otto":
+        return ("en-US-BrianMultilingualNeural", "+8%", "+4Hz")
+    if speaker == "b" and len(characters) > 1:
+        b_voice = characters[1].get("default_voice") or fallback_voice
+        # If both characters share Ava (e.g. Iffah & Jiya), differentiate tone subtly via pitch/rate
+        if b_voice == fallback_voice:
+            return (b_voice, "+9%", "+5Hz")
+        return (b_voice, "+7%", "+2Hz")
+    return (fallback_voice, base_rate, base_pitch)
+
+
 def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
     t0 = time.monotonic()
     char_map = load_character_map()
     characters = [char_map[nm] for nm in spec.get("characters", []) if nm in char_map]
     sid = spec["id"]
     voice = spec.get("voice") or (characters[0]["default_voice"] if characters else "en-IN-PrabhatNeural")
+    base_rate = spec.get("rate", "+6%")
+    base_pitch = spec.get("pitch", "+0Hz")
 
     work = Path(PROJECTS_DIR) / f"story_{sid}"
     tmp = work / "_tmp"
     for d in (work, tmp, REELS_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
-    tts = TTSEngine(voice=voice, rate=spec.get("rate", "+6%"), pitch=spec.get("pitch", "+0Hz"), allow_fallback=False)
+    tts_cache: Dict[tuple[str, str, str], TTSEngine] = {}
+    def get_tts(v: str, r: str, p: str) -> TTSEngine:
+        key = (v, r, p)
+        if key not in tts_cache:
+            tts_cache[key] = TTSEngine(voice=v, rate=r, pitch=p, allow_fallback=False)
+        return tts_cache[key]
+
     cursor, wavs, scenes, sub_scenes, sfx = 0.0, [], [], [], []
-    buzz_t, ding_t = [], []
+    buzz_t, ding_t, whoosh_t, thud_t, pop_t = [], [], [], [], []
+    counter_win: List[tuple[float, float]] = []
+    rain_win: List[tuple[float, float]] = []
+    voices_used: List[str] = []
 
     for i, sc in enumerate(spec["scenes"]):
         nar = sc["narration"]
+        spk = sc.get("speaker", "a")
+        sv, sr_rate, sp = _speaker_voice_profile(spk, characters, voice, base_rate, base_pitch)
+        if sv not in voices_used:
+            voices_used.append(sv)
         rm, ww, pw = tmp / f"s{i}.mp3", tmp / f"s{i}_w.wav", tmp / f"s{i}.wav"
+        timings = None
         for att in range(4):
+            use_v, use_r, use_p = (sv, sr_rate, sp) if att < 2 else (voice, base_rate, base_pitch)
             try:
-                _, timings = tts.synthesize_speech_with_timings(text=nar, output_path=rm, allow_fallback=False)
+                _, timings = get_tts(use_v, use_r, use_p).synthesize_speech_with_timings(
+                    text=nar, output_path=rm, allow_fallback=False
+                )
                 break
             except Exception:
                 if att == 3:
@@ -97,10 +203,20 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
             d = w.getnframes() / float(w.getframerate())
         if i > 0:
             sfx.append(cursor)
+            whoosh_t.append(cursor)
+        ct = sc.get("cardType", "")
         if sc.get("sfx") == "buzz":
             buzz_t.append(cursor + 0.45)
         elif sc.get("sfx") == "ding":
             ding_t.append(cursor + 0.12)
+        if ct in ("ledger_error", "alert_row"):
+            thud_t.append(cursor + 0.35)
+        if ct == "counter_win":
+            counter_win.append((cursor, d))
+        if sc.get("fx") == "confetti":
+            pop_t.append(cursor + 0.18)
+        if sc.get("fx") == "rain":
+            rain_win.append((cursor, cursor + d))
         env_p = str((BASE_DIR / sc["env"]).resolve()) if sc.get("env") else ""
         scenes.append({
             **{k: v for k, v in sc.items() if k not in ("narration", "env", "pause", "sfx")},
@@ -153,7 +269,14 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
     bsfx = tmp / "bsfx.wav"
     mix_sfx_cues_into_bed(bed, sfx, bsfx, sfx_gain_db=-24.0)
     ssfx = tmp / "story_sfx.wav"
-    _write_story_sfx(ssfx, total, buzz_t, ding_t)
+    _write_story_sfx(
+        ssfx, total, buzz_t, ding_t,
+        whoosh_times=whoosh_t,
+        thud_times=thud_t,
+        counter_windows=counter_win,
+        pop_times=pop_t,
+        rain_windows=rain_win,
+    )
 
     mpre = tmp / "mpre.wav"
     fs_t = max(0.0, total - 1.0)
@@ -227,6 +350,7 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
         "id": sid,
         "title": spec["title"],
         "voice": voice,
+        "voices_used": voices_used,
         "characters": spec.get("characters", []),
         "duration_sec": total,
         "size_mb": round(out_mp4.stat().st_size / 1048576, 2),

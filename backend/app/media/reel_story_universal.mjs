@@ -29,7 +29,7 @@ function cartoonWorldSvg(world) {
   const isNight = world === 'cartoon_dorm_night' || world === 'cartoon_street_dusk' || world === 'cartoon_chai_stall';
 
   const clouds = !isIndoor ? `
-    <g id="wClouds" opacity="${isNight ? '0.45' : '0.88'}">
+    <g class="anim-cloud" opacity="${isNight ? '0.45' : '0.88'}">
       <g transform="translate(140,260)"><ellipse cx="0" cy="0" rx="88" ry="34" fill="#fff"/><ellipse cx="-42" cy="-14" rx="44" ry="28" fill="#fff"/><ellipse cx="38" cy="-12" rx="48" ry="30" fill="#fff"/></g>
       <g transform="translate(820,380)"><ellipse cx="0" cy="0" rx="96" ry="36" fill="#fff"/><ellipse cx="-46" cy="-16" rx="46" ry="28" fill="#fff"/><ellipse cx="42" cy="-10" rx="42" ry="26" fill="#fff"/></g>
     </g>` : '';
@@ -41,14 +41,14 @@ function cartoonWorldSvg(world) {
       : `<circle cx="540" cy="640" r="120" fill="#fb923c" opacity="0.45"/><circle cx="540" cy="640" r="76" fill="#fed7aa"/>`);
 
   const trees = `
-    <g id="wTreeL">
+    <g class="anim-tree-l">
       <rect x="38" y="880" width="44" height="390" rx="14" fill="#78350f"/>
       <circle cx="62" cy="830" r="128" fill="#15803d"/>
       <circle cx="145" cy="870" r="96" fill="#16a34a"/>
       <circle cx="-10" cy="880" r="92" fill="#14532d"/>
       <circle cx="85" cy="790" r="72" fill="#22c55e" opacity="0.65"/>
     </g>
-    <g id="wTreeR">
+    <g class="anim-tree-r">
       <rect x="980" y="880" width="44" height="390" rx="14" fill="#78350f"/>
       <circle cx="1002" cy="825" r="130" fill="#15803d"/>
       <circle cx="910" cy="875" r="92" fill="#16a34a"/>
@@ -59,6 +59,13 @@ function cartoonWorldSvg(world) {
   const road = `
     <rect x="0" y="1240" width="1080" height="680" fill="${isNight ? '#1e293b' : '#475569'}"/>
     <rect x="0" y="1220" width="1080" height="34" fill="${isNight ? '#334155' : '#94a3b8'}"/>
+    <g class="anim-scooter" opacity="0.72" transform="translate(0, 128)">
+      <path d="M-126 1218 C-126 1200,-98 1196,-78 1204 L-66 1204 L-58 1168 L-44 1168 L-52 1212 L-46 1226 L-126 1226 Z" fill="${isNight ? '#0f172a' : '#334155'}"/>
+      <rect x="-112" y="1192" width="38" height="10" rx="5" fill="${isNight ? '#1e293b' : '#475569'}"/>
+      <circle cx="-112" cy="1229" r="14" fill="#0f172a" stroke="#94a3b8" stroke-width="3"/>
+      <circle cx="-62" cy="1229" r="14" fill="#0f172a" stroke="#94a3b8" stroke-width="3"/>
+      <circle cx="-46" cy="1178" r="5" fill="#fde047"/>
+    </g>
     <rect x="0" y="1475" width="1080" height="16" fill="#fde047" opacity="0.65"/>
     <path d="M0 1580 H1080" stroke="rgba(255,255,255,0.12)" stroke-width="6" stroke-dasharray="48 40"/>`;
 
@@ -66,7 +73,7 @@ function cartoonWorldSvg(world) {
     <path d="M-20 680 Q270 760 540 690 Q810 760 1100 680" fill="none" stroke="#1e293b" stroke-width="5"/>
     ${[60,180,300,420,540,660,780,900,1020].map((x, i) => {
       const y = i % 2 === 0 ? 706 : 728;
-      return `<circle cx="${x}" cy="${y}" r="18" fill="#fef08a" opacity="0.38"/><circle cx="${x}" cy="${y}" r="9" fill="#fef08a"/>`;
+      return `<circle class="anim-lamp" cx="${x}" cy="${y}" r="18" fill="#fef08a" opacity="0.38"/><circle cx="${x}" cy="${y}" r="9" fill="#fef08a"/>`;
     }).join('')}`;
 
   let mid = '';
@@ -108,8 +115,8 @@ function cartoonWorldSvg(world) {
         <!-- Steaming brass kettle -->
         <ellipse cx="120" cy="240" rx="38" ry="32" fill="#f59e0b" stroke="#92400e" stroke-width="4"/>
         <path d="M158 232 Q196 226 198 206" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/>
-        <path d="M120 198 Q106 168 122 146" fill="none" stroke="#fff" stroke-width="5" opacity="0.72" stroke-linecap="round"/>
-        <path d="M142 194 Q158 164 142 142" fill="none" stroke="#fff" stroke-width="5" opacity="0.58" stroke-linecap="round"/>
+        <path class="anim-steam" d="M120 198 Q106 168 122 146" fill="none" stroke="#fff" stroke-width="6" opacity="0.78" stroke-linecap="round"/>
+        <path class="anim-steam" d="M144 194 Q160 164 144 138" fill="none" stroke="#fff" stroke-width="5.5" opacity="0.64" stroke-linecap="round"/>
         <!-- Cutting chai glasses -->
         ${[220,262,304].map(gx => `<polygon points="${gx-12},228 ${gx+12},228 ${gx+8},268 ${gx-8},268" fill="#fef3c7" stroke="#92400e" stroke-width="3"/><rect x="${gx-9}" y="242" width="18" height="22" fill="#b45309" opacity="0.85"/>`).join('')}
         ${Array.from({length: 8}, (_, i) => `<rect x="${-16 + i*52}" y="70" width="52" height="68" rx="14" fill="${i%2===0?'#b45309':'#fef3c7'}" stroke="#431407" stroke-width="3"/>`).join('')}
@@ -140,7 +147,7 @@ function cartoonWorldSvg(world) {
       <!-- Tall rainy campus window -->
       <rect x="440" y="420" width="520" height="580" rx="26" fill="#0f172a" stroke="#475569" stroke-width="16"/>
       ${celestial}
-      <circle cx="560" cy="600" r="3" fill="#fff"/><circle cx="630" cy="540" r="2.5" fill="#fff"/><circle cx="880" cy="660" r="3" fill="#fff"/>
+      <circle class="anim-twinkle" cx="560" cy="600" r="3.5" fill="#fff"/><circle class="anim-twinkle" cx="630" cy="540" r="3" fill="#fff"/><circle class="anim-twinkle" cx="880" cy="660" r="3.5" fill="#fff"/><circle class="anim-twinkle" cx="510" cy="495" r="2.8" fill="#fef08a"/>
       <!-- Trees outside window -->
       <circle cx="540" cy="940" r="96" fill="#064e3b"/><circle cx="860" cy="950" r="108" fill="#065f46"/>
       <line x1="700" y1="420" x2="700" y2="1000" stroke="#475569" stroke-width="14"/>
@@ -154,7 +161,7 @@ function cartoonWorldSvg(world) {
       <rect x="0" y="1200" width="1080" height="36" fill="#78350f"/>
       <!-- Glowing laptop & warm lamp -->
       <rect x="130" y="1020" width="320" height="184" rx="16" fill="#0f172a" stroke="#64748b" stroke-width="8"/>
-      <rect x="148" y="1038" width="284" height="148" rx="8" fill="#38bdf8" opacity="0.28"/>
+      <rect class="anim-glow-screen" x="148" y="1038" width="284" height="148" rx="8" fill="#38bdf8" opacity="0.32"/>
       <rect x="810" y="1100" width="84" height="98" rx="16" fill="#f59e0b" stroke="#78350f" stroke-width="5"/>`;
   } else if (world === 'cartoon_print_shop') {
     mid = `
@@ -175,7 +182,7 @@ function cartoonWorldSvg(world) {
     // cartoon_tech_sunrise
     mid = `
       <rect x="0" y="0" width="1080" height="1280" fill="#0f172a"/>
-      <rect x="90" y="390" width="900" height="720" rx="28" fill="url(#skyG)" stroke="#334155" stroke-width="18"/>
+      <rect x="90" y="390" width="900" height="720" rx="28" fill="url(#skyG_${world})" stroke="#334155" stroke-width="18"/>
       ${celestial}
       <!-- Cartoon sunrise skyline -->
       <rect x="160" y="810" width="120" height="295" rx="10" fill="#1e293b" opacity="0.72"/>
@@ -190,17 +197,71 @@ function cartoonWorldSvg(world) {
 
   return `<svg viewBox="0 0 1080 1920" width="1080" height="1920" style="width:100%;height:100%;display:block;">
     <defs>
-      <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
+      <linearGradient id="skyG_${world}" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${sky[0]}"/>
         <stop offset="56%" stop-color="${sky[1]}"/>
         <stop offset="100%" stop-color="${sky[2]}"/>
       </linearGradient>
     </defs>
-    <rect width="1080" height="1920" fill="url(#skyG)"/>
+    <rect width="1080" height="1920" fill="url(#skyG_${world})"/>
     ${!isIndoor ? celestial : ''}
     ${clouds}
     ${mid}
   </svg>`;
+}
+
+function propMarkup(kind) {
+  if (kind === 'laddoo_tray') {
+    return `<g transform="translate(-26,74)">
+      <ellipse cx="0" cy="18" rx="46" ry="12" fill="#f59e0b" stroke="#78350f" stroke-width="3"/>
+      <circle cx="-18" cy="6" r="12" fill="#fbbf24" stroke="#b45309" stroke-width="2.5"/>
+      <circle cx="0" cy="6" r="12" fill="#f59e0b" stroke="#b45309" stroke-width="2.5"/>
+      <circle cx="18" cy="6" r="12" fill="#fbbf24" stroke="#b45309" stroke-width="2.5"/>
+      <circle cx="-9" cy="-8" r="11" fill="#fde047" stroke="#b45309" stroke-width="2.5"/>
+      <circle cx="9" cy="-8" r="11" fill="#fbbf24" stroke="#b45309" stroke-width="2.5"/>
+    </g>`;
+  }
+  if (kind === 'chai_glass') {
+    return `<g transform="translate(-6,72)">
+      <polygon points="-14,-10 14,-10 10,22 -10,22" fill="#fef3c7" stroke="#78350f" stroke-width="3"/>
+      <rect x="-10" y="0" width="20" height="18" fill="#b45309"/>
+      <path d="M-4,-16 Q-10,-28 -2,-36" fill="none" stroke="#fff" stroke-width="3" opacity="0.82" stroke-linecap="round"/>
+      <path d="M6,-16 Q12,-28 4,-38" fill="none" stroke="#fff" stroke-width="3" opacity="0.72" stroke-linecap="round"/>
+    </g>`;
+  }
+  if (kind === 'cake_box') {
+    return `<g transform="translate(-20,76)">
+      <rect x="-28" y="-12" width="56" height="34" rx="6" fill="#fff1f2" stroke="#be123c" stroke-width="3"/>
+      <rect x="-6" y="-12" width="12" height="34" fill="#fb7185"/>
+      <rect x="-28" y="0" width="56" height="8" fill="#fb7185"/>
+    </g>`;
+  }
+  if (kind === 'paper_stack') {
+    return `<g transform="translate(-22,74)">
+      <rect x="-24" y="-8" width="48" height="32" rx="4" fill="#f8fafc" stroke="#334155" stroke-width="3" transform="rotate(-6)"/>
+      <line x1="-16" y1="0" x2="16" y2="-2" stroke="#94a3b8" stroke-width="2.5"/>
+      <line x1="-16" y1="9" x2="14" y2="7" stroke="#94a3b8" stroke-width="2.5"/>
+      <line x1="-16" y1="18" x2="8" y2="16" stroke="#ef4444" stroke-width="2.5"/>
+    </g>`;
+  }
+  if (kind === 'laptop') {
+    return `<g transform="translate(-24,78)">
+      <rect x="-26" y="-20" width="52" height="34" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="3"/>
+      <rect x="-20" y="-14" width="40" height="22" rx="2" fill="#0284c7" opacity="0.55"/>
+      <rect x="-32" y="14" width="64" height="7" rx="3" fill="#475569"/>
+    </g>`;
+  }
+  return '';
+}
+
+function charPropKind(c) {
+  const acc = c.accessory || '';
+  if (acc === 'turban_mustache') return 'laddoo_tray';
+  if (acc === 'apron') return 'chai_glass';
+  if (acc === 'baker_cap') return 'cake_box';
+  if (acc === 'reading_specs') return 'paper_stack';
+  if (acc === 'clipboard' || acc === 'round_specs' || acc === 'glasses' || acc === 'hoodie') return 'laptop';
+  return '';
 }
 
 function charSvg(c, prefix) {
@@ -210,6 +271,7 @@ function charSvg(c, prefix) {
   const pri = c.outfit_primary || '#0284c7';
   const acc = c.outfit_accent || '#f8fafc';
   const accessory = c.accessory || '';
+  const propKind = charPropKind(c);
 
   // Distinct visible shoulder-length cartoon hair for female characters!
   const hairBack = isF
@@ -233,12 +295,19 @@ function charSvg(c, prefix) {
     : '';
   const earrings = isF ? `<circle cx="-58" cy="24" r="5.5" fill="#fbbf24" stroke="#78350f" stroke-width="1.5"/><circle cx="58" cy="24" r="5.5" fill="#fbbf24" stroke="#78350f" stroke-width="1.5"/>` : '';
 
-  return `<svg viewBox="0 0 280 420" width="275" height="412" style="overflow:visible;filter:drop-shadow(0 18px 24px rgba(0,0,0,0.40));">
-    <rect x="92" y="346" width="36" height="58" rx="14" fill="#1e293b" stroke="#0f172a" stroke-width="3"/><ellipse cx="110" cy="404" rx="22" ry="11" fill="#7c2d12" stroke="#0f172a" stroke-width="2.5"/>
-    <rect x="152" y="346" width="36" height="58" rx="14" fill="#1e293b" stroke="#0f172a" stroke-width="3"/><ellipse cx="170" cy="404" rx="22" ry="11" fill="#7c2d12" stroke="#0f172a" stroke-width="2.5"/>
+  return `<svg viewBox="0 0 280 420" width="320" height="480" style="overflow:visible;filter:drop-shadow(0 18px 24px rgba(0,0,0,0.40));">
+    <g id="${prefix}LegL"><rect x="92" y="346" width="36" height="58" rx="14" fill="#1e293b" stroke="#0f172a" stroke-width="3"/><ellipse cx="110" cy="404" rx="22" ry="11" fill="#7c2d12" stroke="#0f172a" stroke-width="2.5"/></g>
+    <g id="${prefix}LegR"><rect x="152" y="346" width="36" height="58" rx="14" fill="#1e293b" stroke="#0f172a" stroke-width="3"/><ellipse cx="170" cy="404" rx="22" ry="11" fill="#7c2d12" stroke="#0f172a" stroke-width="2.5"/></g>
     <g id="${prefix}ArmL" transform="translate(76,222)">
       <rect x="-20" y="0" width="36" height="84" rx="18" fill="${pri}" stroke="#0f172a" stroke-width="3.5"/>
       <circle cx="-2" cy="92" r="18" fill="${skin}" stroke="#0f172a" stroke-width="3"/>
+      <g id="${prefix}PropStory">${propMarkup(propKind)}</g>
+      <g id="${prefix}PropLedger" opacity="0" transform="translate(-26,70)">
+        <rect x="-24" y="-18" width="48" height="44" rx="5" fill="#fef9c3" stroke="#92400e" stroke-width="3"/>
+        <line x1="-16" y1="-6" x2="14" y2="-6" stroke="#b45309" stroke-width="3"/>
+        <line x1="-16" y1="6" x2="14" y2="6" stroke="#dc2626" stroke-width="3.5"/>
+        <line x1="-10" y1="16" x2="12" y2="2" stroke="#dc2626" stroke-width="3.5"/>
+      </g>
     </g>
     <g id="${prefix}ArmR" transform="translate(204,222)">
       <rect x="-16" y="0" width="36" height="84" rx="18" fill="${pri}" stroke="#0f172a" stroke-width="3.5"/>
@@ -265,22 +334,22 @@ function charSvg(c, prefix) {
       ${mustache}
       <ellipse id="${prefix}Mouth" cx="0" cy="44" rx="13" ry="3.5" fill="#7f1d1d" stroke="#0f172a" stroke-width="2"/>
     </g>
-    <rect x="82" y="318" width="116" height="30" rx="15" fill="#0f172a" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>
-    <text x="140" y="339" text-anchor="middle" font-family="Ubuntu" font-weight="800" font-size="18" fill="#fff">${c.name}</text>
+    <rect x="62" y="310" width="156" height="40" rx="20" fill="#0f172a" stroke="rgba(255,255,255,0.65)" stroke-width="2.5"/>
+    <text x="140" y="338" text-anchor="middle" font-family="Ubuntu" font-weight="900" font-size="25" fill="#fff">${c.name}</text>
   </svg>`;
 }
 
 function ottoSvg() {
-  return `<svg viewBox="0 0 360 440" width="250" height="306" style="overflow:visible;filter:drop-shadow(0 18px 26px rgba(0,0,0,0.42));">
+  return `<svg viewBox="0 0 360 440" width="290" height="354" style="overflow:visible;filter:drop-shadow(0 18px 26px rgba(0,0,0,0.42));">
     <defs>
       <linearGradient id="ws" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="#dbeafe"/></linearGradient>
       <linearGradient id="os" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0%" stop-color="#ff8a4c"/><stop offset="100%" stop-color="#ea580c"/></linearGradient>
       <linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b2638"/><stop offset="100%" stop-color="#05080f"/></linearGradient>
       <linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#cffafe"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
     </defs>
-    <rect x="132" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><ellipse cx="151" cy="404" rx="26" ry="13" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
-    <rect x="190" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><ellipse cx="209" cy="404" rx="26" ry="13" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
-    <g transform="translate(96,240)"><ellipse cx="-14" cy="10" rx="22" ry="20" fill="url(#os)" stroke="#0f172a" stroke-width="3"/><g id="oArmL" transform="translate(-16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)" stroke="#0f172a" stroke-width="2.5"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/></g></g>
+    <g id="oLegL"><rect x="132" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><ellipse cx="151" cy="404" rx="26" ry="13" fill="url(#os)" stroke="#0f172a" stroke-width="3"/></g>
+    <g id="oLegR"><rect x="190" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><ellipse cx="209" cy="404" rx="26" ry="13" fill="url(#os)" stroke="#0f172a" stroke-width="3"/></g>
+    <g transform="translate(96,240)"><ellipse cx="-14" cy="10" rx="22" ry="20" fill="url(#os)" stroke="#0f172a" stroke-width="3"/><g id="oArmL" transform="translate(-16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)" stroke="#0f172a" stroke-width="2.5"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><g id="oTablet" opacity="0" transform="translate(-10,68)"><rect x="-22" y="-14" width="44" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="3"/><line x1="-14" y1="-2" x2="12" y2="-2" stroke="#34d399" stroke-width="3"/><line x1="-14" y1="7" x2="6" y2="7" stroke="#38bdf8" stroke-width="3"/></g></g></g>
     <g transform="translate(264,240)"><ellipse cx="14" cy="10" rx="22" ry="20" fill="url(#os)" stroke="#0f172a" stroke-width="3"/><g id="oArmR" transform="translate(16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)" stroke="#0f172a" stroke-width="2.5"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/></g></g>
     <path d="M104 226 C104 206,256 206,256 226 L248 338 C246 356,114 356,112 338 Z" fill="url(#ws)" stroke="#0f172a" stroke-width="4"/>
     <path d="M128 214 L232 214 L216 334 C214 344,146 344,144 334 Z" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
@@ -321,20 +390,20 @@ function buildHtml(cfg) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { width: 1080px; height: 1920px; overflow: hidden; font-family: 'Ubuntu', 'Liberation Sans', sans-serif; background: #0f172a; color: #f8fafc; position: relative; }
-  #bgWrap { position: absolute; inset: -4%; width: 108%; height: 108%; z-index: 0; overflow: hidden; }
+  #bgWrap { position: absolute; inset: -12%; width: 124%; height: 124%; z-index: 0; overflow: hidden; transform-origin: 50% 62%; will-change: transform; }
   .world-layer { position: absolute; inset: 0; opacity: 0; }
+  #charStage { position: absolute; inset: 0; z-index: 48; pointer-events: none; transform-origin: 540px 1200px; will-change: transform; }
   #vignette { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(10,8,20,0.40) 0%, rgba(10,8,20,0.06) 35%, rgba(10,8,20,0.18) 72%, rgba(8,8,16,0.72) 100%); }
   #moodTint { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; }
   #rainLayer, #confettiLayer, #coinLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-  #rainLayer { z-index: 6; } #coinLayer, #confettiLayer { z-index: 44; }
+  #rainLayer { z-index: 6; } #coinLayer, #confettiLayer { z-index: 32; }
   .rain-drop { position: absolute; width: 3px; height: 52px; border-radius: 99px; background: linear-gradient(180deg, transparent, rgba(224,242,254,0.68)); }
   .coin, .conf { position: absolute; }
   #flash { position: absolute; inset: 0; background: #fff9e6; opacity: 0; pointer-events: none; z-index: 90; }
   .top-prog { position: absolute; top: 0; left: 0; height: 10px; width: 0%; background: linear-gradient(90deg, #fa5a1e, #fbbf24); z-index: 95; }
-  .topbar { position: absolute; top: 56px; left: 48px; right: 48px; display: flex; justify-content: space-between; align-items: center; z-index: 70; }
-  .badge { padding: 10px 22px; border-radius: 999px; background: #fa5a1e; border: 3px solid #0f172a; color: #fff; font-size: 20px; font-weight: 900; letter-spacing: 1.4px; box-shadow: 0 6px 0 rgba(15,23,42,0.45); }
+  .topbar { position: absolute; top: 56px; left: 48px; right: 48px; display: flex; justify-content: flex-end; align-items: center; z-index: 70; }
   .handle { padding: 10px 22px; border-radius: 999px; background: #0f172a; border: 2.5px solid rgba(255,255,255,0.45); font-size: 20px; font-weight: 800; color: #fff; }
-  #cardSlot { position: absolute; left: 52px; right: 52px; top: 185px; z-index: 40; display: flex; flex-direction: column; align-items: center; }
+  #cardSlot { position: absolute; left: 52px; right: 52px; top: 265px; z-index: 40; display: flex; flex-direction: column; align-items: center; }
 
   .sc-card { width: 100%; border-radius: 28px; padding: 30px 32px; border: 4.5px solid #0f172a; box-shadow: 0 12px 0 rgba(15,23,42,0.35), 0 24px 48px rgba(0,0,0,0.42); position: relative; }
   .sc-dark { background: #0f172a; border-color: #38bdf8; }
@@ -348,9 +417,9 @@ function buildHtml(cfg) {
   .line-row { font-size: 28px; font-weight: 800; padding: 14px 18px; border-radius: 14px; background: rgba(148,163,184,0.16); margin-top: 12px; display: flex; justify-content: space-between; gap: 12px; }
   .stamp { position: absolute; right: 20px; top: 14px; padding: 6px 18px; border: 4px solid #dc2626; border-radius: 12px; color: #dc2626; font-size: 24px; font-weight: 900; transform: rotate(-6deg); background: #fee2e2; }
 
-  #c0Dock { position: absolute; top: 1120px; z-index: 48; pointer-events: none; }
-  #c1Dock { position: absolute; top: 1130px; z-index: 47; pointer-events: none; }
-  #ottoDock { position: absolute; top: 1185px; z-index: 50; pointer-events: none; }
+  #c0Dock { position: absolute; top: 960px; z-index: 48; pointer-events: none; transform-origin: 160px 260px; }
+  #c1Dock { position: absolute; top: 968px; z-index: 47; pointer-events: none; transform-origin: 160px 260px; }
+  #ottoDock { position: absolute; top: 1055px; z-index: 50; pointer-events: none; transform-origin: 145px 200px; }
   </style></head><body>
     <div id="bgWrap">${worldHtml}</div>
     <div id="vignette"></div>
@@ -359,14 +428,16 @@ function buildHtml(cfg) {
     <div id="confettiLayer"></div>
     <div class="top-prog" id="prog"></div>
     <div class="topbar">
-      <div class="badge" id="topBadge">${cfg.badge || 'REAL STORY'}</div>
       <div class="handle">@UiPathCommunityAJIET</div>
     </div>
     <div id="cardSlot"></div>
     <div id="coinLayer">${Array.from({length: 12}, (_, i) => `<div class="coin" id="cn_${i}" style="left:${(i * 86) % 980 + 30}px;top:-60px;">${coinSvg}</div>`).join('')}</div>
-    <div id="c0Dock">${charSvg(c0, 'a')}</div>
-    ${c1 ? `<div id="c1Dock">${charSvg(c1, 'b')}</div>` : ''}
-    <div id="ottoDock">${ottoSvg()}</div>
+    <div id="charStage">
+      <div id="c0Dock">${charSvg(c0, 'a')}</div>
+      ${c1 ? `<div id="c1Dock">${charSvg(c1, 'b')}</div>` : ''}
+      <div id="ottoDock">${ottoSvg()}</div>
+      <div id="comicPop" style="position:absolute;z-index:62;pointer-events:none;opacity:0;transform-origin:center center;"></div>
+    </div>
     <div id="flash"></div>
 
   <script>
@@ -412,6 +483,16 @@ function buildHtml(cfg) {
   }
 
   let lastSi = -1;
+  let prevWorld = DATA.worlds[0];
+  let currWorld = DATA.worlds[0];
+  let camInit = false;
+  let camZoomSmooth = 1.0;
+  let camXSmooth = 0.0;
+  let camYSmooth = 0.0;
+  let camRotSmooth = 0.0;
+  let spkFocusA = 1.0, spkFocusB = 0.0, spkFocusO = 0.0;
+
+  const easeInOutCubic = x => { x = clamp(x); return x < 0.5 ? 4*x*x*x : 1 - Math.pow(-2*x+2,3)/2; };
 
   window.setFrame = (t, totalDur) => {
     const fi = Math.min(MENV.length - 1, Math.max(0, Math.round(t * FPS)));
@@ -426,16 +507,27 @@ function buildHtml(cfg) {
     const showOtto = (s.showOtto != null) ? Boolean(s.showOtto) : DATA.showOttoGlobal;
 
     if (si !== lastSi) {
+      prevWorld = (lastSi === -1) ? (s.world || DATA.worlds[0]) : currWorld;
+      currWorld = s.world || DATA.worlds[0];
       lastSi = si;
       $('cardSlot').innerHTML = renderCard(s);
-      DATA.worlds.forEach(w => { const el = $('wl_' + w); if (el) el.style.opacity = (w === (s.world || DATA.worlds[0])) ? '1' : '0'; });
-      $('topBadge').textContent = s.topBadge || DATA.badge;
     }
 
-    // Smooth native 30fps gentle pan & zoom on the 2D cartoon world
-    const z = 1.0 + u * 0.05;
-    const px = (si % 2 === 0 ? -1 : 1) * (u * 20 - 10);
-    $('bgWrap').style.transform = \`scale(\${z.toFixed(4)}) translate(\${px.toFixed(1)}px, 0px)\`;
+    // Smooth 0.42s world crossfade instead of hard cuts
+    const fadeU = clamp(lt / 0.42);
+    DATA.worlds.forEach(w => {
+      const el = $('wl_' + w);
+      if (!el) return;
+      if (w === currWorld && w === prevWorld) {
+        el.style.opacity = '1';
+      } else if (w === currWorld) {
+        el.style.opacity = easeOutCubic(fadeU).toFixed(3);
+      } else if (w === prevWorld) {
+        el.style.opacity = (1 - easeOutCubic(fadeU)).toFixed(3);
+      } else {
+        el.style.opacity = '0';
+      }
+    });
     $('flash').style.opacity = (s.flash && lt < 0.22) ? ((1 - lt / 0.22) * 0.45).toFixed(3) : '0';
 
     // Gentle FX (rain | panic | coins | confetti)
@@ -474,33 +566,213 @@ function buildHtml(cfg) {
       st.style.opacity = clamp((lt - 0.32) / 0.12).toFixed(2);
       st.style.transform = \`rotate(-6deg) scale(\${(1.5 - 0.5*sp).toFixed(3)})\`;
     }
-    const cs = $('cardSlot');
-    const cp = easeOutBack(clamp(lt / 0.32));
-    cs.style.transform = \`translateY(\${((1 - easeOutCubic(lt / 0.28)) * 28).toFixed(1)}px) scale(\${(0.92 + cp * 0.08).toFixed(4)})\`;
 
-    // Balanced character placement depending on whether Otto is present!
-    if (DATA.hasSecond && showOtto) {
-      $('c0Dock').style.left = '48px'; $('c1Dock').style.left = '392px'; $('ottoDock').style.left = '750px';
-    } else if (DATA.hasSecond && !showOtto) {
-      $('c0Dock').style.left = '210px'; $('c1Dock').style.left = '590px';
-    } else if (!DATA.hasSecond && showOtto) {
-      $('c0Dock').style.left = '130px'; $('ottoDock').style.left = '670px';
-    } else {
-      $('c0Dock').style.left = '402px';
-    }
-    $('ottoDock').style.opacity = showOtto ? '1' : '0';
-
-    // TRUE WAV Lip-Sync + Expressive Brows/Blink/Arms
-    const blink = (t % 3.8) > 3.66;
-    const breath = Math.sin(t * 2.8) * 3.5;
     const spk = s.speaker || 'a';
     const stressed = Boolean(s.stressed);
     const cheer = Boolean(s.cheer);
+
+    // Dynamic walking / pacing / stepping choreography per scene!
+    const walkIn = easeOutCubic(clamp(lt / 0.85));
+    const pacing = stressed ? Math.sin(t * 2.6) * 42 : Math.sin(t * 1.15 + si) * 22;
+    const stride = (walkIn < 0.98 || stressed) ? Math.sin(t * 11) * 14 : Math.sin(t * 5) * 4;
+    const hopStep = (walkIn < 0.98 ? Math.abs(Math.sin(t * 11)) * -10 : 0);
+
+    let x0 = 380, x1 = 585, xo = 655;
+    if (DATA.hasSecond && showOtto) {
+      x0 = 26 + pacing * 0.42;
+      x1 = 368 - pacing * 0.32;
+      xo = 735 + (1 - walkIn) * 220 + (si === 2 ? -25 * Math.sin(u * Math.PI) : 0);
+    } else if (DATA.hasSecond && !showOtto) {
+      x0 = (si % 2 === 0 ? 155 : 210) + pacing * 0.55;
+      x1 = (si % 2 === 0 ? 595 : 540) - pacing * 0.55;
+    } else if (!DATA.hasSecond && showOtto) {
+      x0 = (si === 0 ? 105 - (1 - walkIn) * 140 : 120) + pacing * 0.6;
+      xo = (si === 2 ? 610 + (1 - walkIn) * 190 : 655) - pacing * 0.38;
+    } else {
+      x0 = (si % 2 === 0 ? 355 : 410) + pacing * 1.2 + (si === 0 ? (1 - walkIn) * -180 : 0);
+    }
+    $('c0Dock').style.left = x0.toFixed(1) + 'px';
+    if (DATA.hasSecond) $('c1Dock').style.left = x1.toFixed(1) + 'px';
+    $('ottoDock').style.left = xo.toFixed(1) + 'px';
+    $('ottoDock').style.opacity = showOtto ? '1' : '0';
+
+    // === 2D CINEMATIC CAMERA RIG ===
+    // Track active speaker center so zooms ALWAYS lock onto who is talking
+    const focusX = (spk === 'otto' && showOtto) ? (xo + 145)
+      : (spk === 'b' && DATA.hasSecond) ? (x1 + 160)
+      : (x0 + 160);
+    const multiCast = DATA.hasSecond || showOtto;
+    const trackStrength = multiCast ? 0.44 : 0.24;
+    const panLimit = 135;
+
+    const midBeat = (dur > 5.5 && u >= 0.52) ? easeOutCubic(clamp((u - 0.52) / 0.14)) : 0;
+    const midSign = (si % 2 === 0 ? 1 : -1);
+    let shotZoom = 1.0, shotLift = 0, shotRot = 0, trackMult = 1.0;
+    const ct = s.cardType || '';
+    const punchU = easeOutCubic(clamp(lt / 0.55));
+    if (s.shot === 'wide' || ct === 'moral') {
+      shotZoom = 1.11 - easeInOutCubic(u) * 0.13; // pull back to show whole cast + CTA
+      shotLift = -6;
+      shotRot = 0;
+      trackMult = 0.25;
+    } else if (ct === 'hook') {
+      shotZoom = 0.94 + easeOutCubic(u) * 0.15 + midBeat * 0.05; // establishing push-in + mid-beat shift
+      shotLift = -14 * u - midBeat * 10;
+      shotRot = (1 - easeOutCubic(clamp(lt / 1.2))) * -0.9 + midBeat * 0.55 * midSign;
+      trackMult = 0.55 + midBeat * 0.25;
+    } else if (ct === 'alert_row' || ct === 'ledger_error' || stressed) {
+      shotZoom = 1.07 + punchU * 0.13 + u * 0.05 + midBeat * 0.04; // dramatic close-up push-in on stress beat
+      shotLift = -38 - midBeat * 6;
+      shotRot = -1.35 + Math.sin(t * 2.2) * 0.4 + midBeat * 0.9;
+      trackMult = 1.15;
+    } else if (ct === 'cliffhanger') {
+      shotZoom = 1.02 + easeInOutCubic(u) * 0.24; // tense creeping dolly-in
+      shotLift = -34 * u;
+      shotRot = u * 1.4;
+      trackMult = 1.0;
+    } else if (ct === 'counter_win') {
+      shotZoom = 1.21 - easeOutCubic(clamp(lt / 1.1)) * 0.18 + midBeat * 0.04; // hero pull-back reveal!
+      shotLift = -22 * (1 - easeOutCubic(clamp(lt / 1.1)));
+      shotRot = midBeat * -0.45;
+      trackMult = 0.35;
+    } else {
+      // auto_fix / dialogue beat: snappy push toward active speaker
+      shotZoom = 1.10 + punchU * 0.08 + Math.sin(u * Math.PI) * 0.03 + midBeat * 0.04;
+      shotLift = -24;
+      shotRot = (spk === 'otto' ? 0.65 : (spk === 'b' ? 0.55 : -0.45)) * (1 - midBeat * 0.5);
+      trackMult = 1.05;
+    }
+
+    // Handheld shake on panic beats + decaying stamp hit kick at lt ~ 0.35s
+    const stampHit = (ct === 'alert_row' || ct === 'ledger_error') && lt >= 0.33 && lt < 0.72
+      ? Math.exp(-(lt - 0.33) * 9.5) * 14 : 0;
+    const panicJitter = (fx === 'panic' || stressed) ? 4.2 : 0;
+    const shakeX = (Math.sin(t * 51.3) * 0.6 + Math.sin(t * 89.7) * 0.4) * (stampHit + panicJitter);
+    const shakeY = (Math.cos(t * 63.1) * 0.6 + Math.sin(t * 47.9) * 0.4) * (stampHit + panicJitter);
+    const shakeRot = Math.sin(t * 43.0) * (stampHit * 0.09);
+
+    // Subtle cut whip-zoom kick on scene change
+    const cutKick = si > 0 ? Math.exp(-lt * 8.5) * 0.055 : 0;
+    const targetCamX = Math.max(-panLimit, Math.min(panLimit, (540 - focusX) * trackStrength * trackMult));
+    const targetCamY = shotLift;
+    const targetCamZoom = shotZoom + cutKick;
+    const targetCamRot = shotRot;
+
+    // Smooth camera damping (snaps cleanly on first frame of any render shard!)
+    const isSnap = !camInit;
+    camInit = true;
+    const damp = isSnap ? 1.0 : 0.14;
+    const fDamp = isSnap ? 1.0 : 0.16;
+    camZoomSmooth += (targetCamZoom - camZoomSmooth) * damp;
+    camXSmooth += (targetCamX - camXSmooth) * damp;
+    camYSmooth += (targetCamY - camYSmooth) * damp;
+    camRotSmooth += (targetCamRot - camRotSmooth) * damp;
+
+    // Apply parallax depth: bg moves at 0.55x, charStage moves at 1.0x!
+    const bgScale = Math.max(1.04, 1.04 + (camZoomSmooth - 1.0) * 0.62);
+    const bgX = camXSmooth * 0.52 + shakeX * 0.45 + (si % 2 === 0 ? -1 : 1) * (u * 16 - 8);
+    const bgY = camYSmooth * 0.42 + shakeY * 0.45;
+    const bgDim = clamp((camZoomSmooth - 1.12) / 0.22) * 0.18;
+    $('bgWrap').style.transform = \`translate(\${bgX.toFixed(1)}px, \${bgY.toFixed(1)}px) scale(\${bgScale.toFixed(4)}) rotate(\${(camRotSmooth * 0.45 + shakeRot * 0.5).toFixed(2)}deg)\`;
+    $('bgWrap').style.filter = \`brightness(\${(1 - bgDim).toFixed(3)}) saturate(\${(1 - bgDim * 0.45).toFixed(3)})\`;
+
+    $('charStage').style.transform = \`translate(\${(camXSmooth + shakeX).toFixed(1)}px, \${(camYSmooth + shakeY).toFixed(1)}px) scale(\${camZoomSmooth.toFixed(4)}) rotate(\${(camRotSmooth + shakeRot).toFixed(2)}deg)\`;
+
+    // Living SVG world animations (clouds, swaying trees, kettle steam, twinkling stars, road scooter!)
+    document.querySelectorAll('.anim-cloud').forEach(el => {
+      el.setAttribute('transform', \`translate(\${(((t * 14) % 280) - 90).toFixed(1)}, 0)\`);
+    });
+    document.querySelectorAll('.anim-tree-l').forEach(el => {
+      el.setAttribute('transform', \`rotate(\${(Math.sin(t * 1.35) * 1.6).toFixed(2)}, 60, 1240)\`);
+    });
+    document.querySelectorAll('.anim-tree-r').forEach(el => {
+      el.setAttribute('transform', \`rotate(\${(Math.sin(t * 1.25 + 1.1) * 1.6).toFixed(2)}, 1002, 1240)\`);
+    });
+    document.querySelectorAll('.anim-steam').forEach((el, idx) => {
+      const sy = -((t * 22 + idx * 14) % 34);
+      el.setAttribute('transform', \`translate(\${(Math.sin(t * 3 + idx) * 4).toFixed(1)}, \${sy.toFixed(1)})\`);
+      el.setAttribute('opacity', (0.8 - Math.abs(sy) / 48).toFixed(2));
+    });
+    document.querySelectorAll('.anim-twinkle').forEach((el, idx) => {
+      el.setAttribute('opacity', (0.35 + 0.65 * Math.abs(Math.sin(t * (2.2 + idx * 0.45) + idx))).toFixed(2));
+    });
+    document.querySelectorAll('.anim-lamp').forEach((el, idx) => {
+      el.setAttribute('opacity', (0.28 + 0.16 * Math.sin(t * 3.1 + idx * 0.9)).toFixed(2));
+    });
+    document.querySelectorAll('.anim-glow-screen').forEach(el => {
+      el.setAttribute('opacity', (0.24 + 0.14 * Math.sin(t * 4.2)).toFixed(2));
+    });
+    document.querySelectorAll('.anim-scooter').forEach(el => {
+      el.setAttribute('transform', \`translate(\${(((t * 115) % 1380) - 40).toFixed(1)}, 128)\`);
+    });
+
+    // Vector comic reaction pop next to active speaker's head (ZERO emojis!)
+    const cpEl = $('comicPop');
+    const popMode = (ct === 'alert_row' || ct === 'ledger_error' || stressed) ? 'stress'
+      : (ct === 'cliffhanger') ? 'question'
+      : (ct === 'auto_fix') ? 'idea'
+      : ((ct === 'counter_win' || cheer) ? 'win' : 'none');
+    if (popMode !== 'none') {
+      const px0 = (spk === 'otto' && showOtto) ? (xo + 238) : (spk === 'b' && DATA.hasSecond) ? (x1 + 258) : (x0 + 258);
+      const py0 = (spk === 'otto' && showOtto) ? 972 : 930;
+      const popIn = easeOutBack(clamp((lt - 0.18) / 0.25));
+      const bob = Math.sin(t * 6.5) * 6;
+      const svgPop = popMode === 'stress'
+        ? \`<svg width="74" height="74" viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" fill="#ef4444" stroke="#0f172a" stroke-width="5"/><rect x="34" y="18" width="12" height="28" rx="6" fill="#fff"/><circle cx="40" cy="56" r="6.5" fill="#fff"/></svg>\`
+        : (popMode === 'idea'
+          ? \`<svg width="80" height="80" viewBox="0 0 80 80"><circle cx="40" cy="36" r="22" fill="#fde047" stroke="#92400e" stroke-width="4.5"/><rect x="31" y="56" width="18" height="12" rx="4" fill="#94a3b8" stroke="#0f172a" stroke-width="3"/><line x1="40" y1="6" x2="40" y2="12" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/><line x1="12" y1="36" x2="18" y2="36" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/><line x1="62" y1="36" x2="68" y2="36" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/><line x1="18" y1="16" x2="23" y2="21" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/><line x1="62" y1="16" x2="57" y2="21" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/></svg>\`
+          : (popMode === 'question'
+            ? \`<svg width="74" height="74" viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" fill="#fbbf24" stroke="#0f172a" stroke-width="5"/><text x="40" y="56" text-anchor="middle" font-family="Ubuntu" font-weight="900" font-size="48" fill="#0f172a">?</text></svg>\`
+            : \`<svg width="80" height="80" viewBox="0 0 80 80"><path d="M40 8 L47 33 L72 40 L47 47 L40 72 L33 47 L8 40 L33 33 Z" fill="#fde047" stroke="#b45309" stroke-width="3.5"/><path d="M62 10 L65 20 L75 23 L65 26 L62 36 L59 26 L49 23 L59 20 Z" fill="#38bdf8"/></svg>\`));
+      if (cpEl.dataset.mode !== popMode) { cpEl.innerHTML = svgPop; cpEl.dataset.mode = popMode; }
+      cpEl.style.left = px0.toFixed(1) + 'px';
+      cpEl.style.top = (py0 + bob).toFixed(1) + 'px';
+      cpEl.style.opacity = clamp((lt - 0.14) / 0.12).toFixed(2);
+      cpEl.style.transform = \`scale(\${(0.35 + popIn * 0.72).toFixed(3)}) rotate(\${(Math.sin(t * 5) * 6).toFixed(1)}deg)\`;
+    } else {
+      cpEl.style.opacity = '0';
+    }
+
+    // Card gets subtle entrance + 0.3x panic micro-shake so text always stays sharp & readable
+    const cs = $('cardSlot');
+    const cp = easeOutBack(clamp(lt / 0.32));
+    cs.style.transform = \`translate(\${(shakeX * 0.32).toFixed(1)}px, \${(((1 - easeOutCubic(lt / 0.28)) * 28) + shakeY * 0.25).toFixed(1)}px) scale(\${(0.92 + cp * 0.08).toFixed(4)})\`;
+
+    // TRUE WAV Lip-Sync + Expressive Brows/Blink/Arms + Walking Leg Stride + Speaker Focus!
+    const blink = (t % 3.8) > 3.66;
+    const breath = Math.sin(t * 2.8) * 3.5 + hopStep;
+    const aActive = spk === 'a' || (!showOtto && spk === 'otto');
+    const bActive = DATA.hasSecond && spk === 'b';
+    const oActive = showOtto && spk === 'otto';
+    spkFocusA += ((aActive ? 1 : 0) - spkFocusA) * fDamp;
+    spkFocusB += ((bActive ? 1 : 0) - spkFocusB) * fDamp;
+    spkFocusO += ((oActive ? 1 : 0) - spkFocusO) * fDamp;
+
+    const applyFocus = (dockId, foc, baseZ) => {
+      const el = $(dockId);
+      if (!el) return;
+      if (!multiCast) {
+        el.style.transform = 'scale(1)';
+        el.style.filter = 'none';
+        el.style.zIndex = String(baseZ);
+        return;
+      }
+      const sc = 0.93 + foc * 0.13;
+      const br = 0.84 + foc * 0.21;
+      el.style.transform = \`scale(\${sc.toFixed(3)})\`;
+      el.style.filter = \`brightness(\${br.toFixed(3)})\`;
+      el.style.zIndex = String(baseZ + Math.round(foc * 6));
+    };
 
     const applyChar = (p, talking, dockId) => {
       const m = $(p + 'Mouth');
       if (!m) return;
       m.setAttribute('ry', (talking ? (3 + amp * 13) : 3.2).toFixed(1));
+      const legL = $(p + 'LegL'), legR = $(p + 'LegR');
+      if (legL && legR) {
+        legL.setAttribute('transform', \`translate(110,346) rotate(\${stride.toFixed(1)}) translate(-110,-346)\`);
+        legR.setAttribute('transform', \`translate(170,346) rotate(\${(-stride).toFixed(1)}) translate(-170,-346)\`);
+      }
       $(p + 'BrowL').setAttribute('y1', stressed ? '-16' : '-10');
       $(p + 'BrowL').setAttribute('y2', stressed ? '-4' : '-12');
       $(p + 'BrowR').setAttribute('y1', stressed ? '-4' : '-12');
@@ -511,9 +783,10 @@ function buildHtml(cfg) {
       const nod = talking && amp > 0.08 ? amp * 4 : 0;
       $(p + 'Head').setAttribute('transform', \`translate(140,\${(118 + nod).toFixed(1)}) rotate(\${(Math.sin(t * 2.1) * (stressed ? 5 : 3)).toFixed(1)})\`);
       const w = Math.sin(t * 7.5) * 16;
+      const hasProp = Boolean($(p + 'PropStory')?.innerHTML?.trim());
       if (cheer) {
         $(p + 'ArmR').setAttribute('transform', 'translate(204,222) rotate(' + (-132 + w).toFixed(1) + ')');
-        $(p + 'ArmL').setAttribute('transform', 'translate(76,222) rotate(' + (132 - w).toFixed(1) + ')');
+        $(p + 'ArmL').setAttribute('transform', hasProp ? 'translate(76,222) rotate(8)' : ('translate(76,222) rotate(' + (132 - w).toFixed(1) + ')'));
       } else if (stressed) {
         $(p + 'ArmR').setAttribute('transform', 'translate(204,222) rotate(' + (-125 + Math.sin(t * 7) * 8).toFixed(1) + ')');
         $(p + 'ArmL').setAttribute('transform', 'translate(76,222) rotate(12)');
@@ -524,13 +797,29 @@ function buildHtml(cfg) {
         $(p + 'ArmR').setAttribute('transform', 'translate(204,222) rotate(-14)');
         $(p + 'ArmL').setAttribute('transform', 'translate(76,222) rotate(14)');
       }
-      $(dockId).style.top = (1120 + breath).toFixed(1) + 'px';
+      const pStory = $(p + 'PropStory'), pLedger = $(p + 'PropLedger');
+      if (pStory && pLedger) {
+        const showLedger = (p === 'a' && (ct === 'ledger_error' || ct === 'alert_row'));
+        pLedger.setAttribute('opacity', showLedger ? '1' : '0');
+        pStory.setAttribute('opacity', showLedger ? '0' : '1');
+      }
+      $(dockId).style.top = (960 + breath).toFixed(1) + 'px';
     };
 
-    applyChar('a', spk === 'a' || (!showOtto && spk === 'otto'), 'c0Dock');
-    if (DATA.hasSecond) applyChar('b', spk === 'b', 'c1Dock');
+    applyChar('a', aActive, 'c0Dock');
+    applyFocus('c0Dock', spkFocusA, 48);
+    if (DATA.hasSecond) {
+      applyChar('b', bActive, 'c1Dock');
+      applyFocus('c1Dock', spkFocusB, 47);
+    }
+    applyFocus('ottoDock', spkFocusO, 50);
 
     if (showOtto) {
+      const oLegL = $('oLegL'), oLegR = $('oLegR');
+      if (oLegL && oLegR) {
+        oLegL.setAttribute('transform', \`translate(151,346) rotate(\${(-stride).toFixed(1)}) translate(-151,-346)\`);
+        oLegR.setAttribute('transform', \`translate(209,346) rotate(\${stride.toFixed(1)}) translate(-209,-346)\`);
+      }
       $('oMouth').setAttribute('ry', (spk === 'otto' ? (3 + amp * 11) : 3.2).toFixed(1));
       $('oHappy').style.display = (!stressed && !blink) ? 'inline' : 'none';
       $('oOpen').style.display = (stressed || blink) ? 'inline' : 'none';
@@ -546,7 +835,9 @@ function buildHtml(cfg) {
         $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(16)');
         $('oArmR').setAttribute('transform', 'translate(16,18) rotate(-16)');
       }
-      $('ottoDock').style.top = (1185 + breath).toFixed(1) + 'px';
+      const ot = $('oTablet');
+      if (ot) ot.setAttribute('opacity', (spk === 'otto' && (ct === 'auto_fix' || ct === 'moral')) ? '1' : '0');
+      $('ottoDock').style.top = (1055 + breath).toFixed(1) + 'px';
     }
   };
   </script></body></html>`;
