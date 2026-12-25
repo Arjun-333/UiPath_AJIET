@@ -51,25 +51,25 @@ Producing a consistent, beginner-friendly technical tutorial series for a studen
 
 `EP1` was created before AUTONOMIA; `EP2`&ndash;`EP17` were rendered with this video engine at `1920x1080`, `30 fps`, H.264 `yuv420p`, AAC `48 kHz` stereo, normalized to `-16.0 LUFS` with `10 s` constant mascot intro & outro bumpers.
 
-| Episode | Topic | Theme / Engine Treatment |
-| :--- | :--- | :--- |
-| EP1 | UiPath Studio Explained (Install & Explore Workspace) | Produced externally prior to AUTONOMIA (series opener on YouTube) |
-| EP2 | UiPath Activities Explained | Zero-footage conceptual Studio simulation + bumpers |
-| EP3 | Variables & Data Types | Word-synced motion v2, light editorial style |
-| EP4 | Conditional Logic (If, Else & Switch) | Word-synced motion v2, branching diagrams |
-| EP5 | Loops (For Each & While) | Midnight Indigo / Cyan / Amber dark theme |
-| EP6 | Data Tables & Structured Data | Emerald & Slate Teal progressive stages |
-| EP7 | Excel Automation | Warm Editorial Cream & Forest Sage |
-| EP8 | File & Folder Automation | Soft Sky & Lavender Mist Glass |
-| EP9 | PDF Automation & OCR | Warm Coral & Soft Rose + animated OCR scanner |
-| EP10 | Email Automation | Deep Teal & Amber dark + glassmorphic email hub |
-| EP11 | Web Automation | Porcelain & Azure Blue + animated environments |
-| EP12 | Orchestrator & Robots | Royal Slate, Violet & Gold + animated environments |
-| EP13 | REFramework Explained | `v2_dynamic_beats` (`117` beats), Emerald Enterprise, SVG icons |
-| EP14 | API Integration & JSON | `v2_dynamic_beats` (`123` beats), Warm Editorial Sand, SVG icons |
-| EP15 | Exception Handling (Try Catch, Throw & Rethrow) | `v3_word_synced` (`121` beats), Midnight Indigo, exact TTS sync |
-| EP16 | UiPath Selectors Explained | `v4_turbo` (`80` beats, 3 workers), Cyber Teal Lab, clean header |
-| EP17 | UiPath Database Automation Explained | `v4_turbo` (`89` beats, 3 workers), Clean Studio, clean header |
+| Episode | Topic |
+| :--- | :--- |
+| EP1 | UiPath Studio Explained (Install & Explore Workspace) *(pre-AUTONOMIA)* |
+| EP2 | UiPath Activities Explained |
+| EP3 | Variables & Data Types |
+| EP4 | Conditional Logic (If, Else & Switch) |
+| EP5 | Loops (For Each & While) |
+| EP6 | Data Tables & Structured Data |
+| EP7 | Excel Automation |
+| EP8 | File & Folder Automation |
+| EP9 | PDF Automation & OCR |
+| EP10 | Email Automation |
+| EP11 | Web Automation |
+| EP12 | Orchestrator & Robots |
+| EP13 | REFramework Explained |
+| EP14 | API Integration & JSON |
+| EP15 | Exception Handling (Try Catch, Throw & Rethrow) |
+| EP16 | UiPath Selectors Explained |
+| EP17 | UiPath Database Automation Explained |
 
 ---
 
