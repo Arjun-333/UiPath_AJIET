@@ -47,12 +47,13 @@ Producing a consistent, beginner-friendly technical tutorial series for a studen
 
 **[@UiPathCommunityAJIET](https://www.youtube.com/@UiPathCommunityAJIET)** &mdash; *UiPath Tutorials for Beginners*, rendered by this video engine.
 
-### Produced Tutorial Series (`EP2`&ndash;`EP17`)
+### Tutorial Series (`EP1`&ndash;`EP17`)
 
-Every episode is rendered at `1920x1080`, `30 fps`, H.264 `yuv420p`, AAC `48 kHz` stereo, normalized to `-16.0 LUFS` with `10 s` constant mascot intro & outro bumpers.
+`EP1` was created before AUTONOMIA; `EP2`&ndash;`EP17` were rendered with this video engine at `1920x1080`, `30 fps`, H.264 `yuv420p`, AAC `48 kHz` stereo, normalized to `-16.0 LUFS` with `10 s` constant mascot intro & outro bumpers.
 
 | Episode | Topic | Theme / Engine Treatment |
 | :--- | :--- | :--- |
+| EP1 | UiPath Studio Explained (Install & Explore Workspace) | Produced externally prior to AUTONOMIA (series opener on YouTube) |
 | EP2 | UiPath Activities Explained | Zero-footage conceptual Studio simulation + bumpers |
 | EP3 | Variables & Data Types | Word-synced motion v2, light editorial style |
 | EP4 | Conditional Logic (If, Else & Switch) | Word-synced motion v2, branching diagrams |
