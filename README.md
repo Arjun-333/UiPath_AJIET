@@ -104,41 +104,48 @@ Producing a consistent, beginner-friendly technical tutorial series for a studen
 
 ## How It Works
 
-### End-to-End Video Generation Flow
+### How a Script Becomes a Video
 
 ```mermaid
-flowchart TD
-    A["Upload or Paste Draft Script (.md / .txt / .json)"] --> B["Parse Scenes & Validate Verbatim Narration"]
-    B --> C["Select Vibe Preset (Auto 6:4 Light/Dark) & Music Bed"]
-    C --> D["Edge TTS Synthesis + Warmth EQ + Exact word_timings"]
-    D --> E["Generate SRT & Karaoke ASS Subtitles"]
-    D --> F["Dynamic Beat Planner (6 Rotating Templates, SVG Icons)"]
-    G["LRU Environment Pool (env_usage_history.json)"] --> F
-    F --> H["v4_turbo Headless Chromium (3 Parallel Shard Workers)"]
-    H --> I["Lossless FFmpeg Shard Concatenation"]
-    I --> J["Mux Audio + Sidechain-Ducked Bed + -16.0 LUFS Master"]
-    E --> J
-    K["Constant 10s Mascot Intro & Outro Bumpers"] --> J
-    J --> L["Automated QA: Decode, Loudness, Silence & Motion Density"]
-    L --> M["Human Review Gate (publication_ready: false)"]
-    M --> N["Browser Notification + MP4 Download"]
+flowchart LR
+    subgraph S1["1. Input"]
+        A["Draft Script (.md / .txt / .json)"]
+    end
+
+    subgraph S2["2. Prepare"]
+        B["Pick Theme & Music"]
+        C["AI Voiceover & Captions"]
+        D["Plan Animated Scenes"]
+    end
+
+    subgraph S3["3. Render"]
+        E["3 Parallel Workers (1080p)"]
+        F["Mix Audio + Intro/Outro"]
+    end
+
+    subgraph S4["4. Review & Deliver"]
+        G["Auto Quality Checks"]
+        H["Human Review"]
+        I["Download MP4 & Upload"]
+    end
+
+    A --> B --> C --> E
+    B --> D --> E
+    C --> F
+    E --> F --> G --> H --> I
 ```
 
 ### System Architecture
 
 ```mermaid
 flowchart LR
-    U["Creator (Desktop or Mobile Browser)"] -->|"Script Upload / Control"| UI["React + TypeScript + Vite (:3000)"]
-    UI -->|"REST API + WebSockets"| API["FastAPI Backend (:8080)"]
-    API --> ORCH["Orchestrator & Storyboard Engine"]
-    ORCH --> DB[("SQLite (autonomia.db)")]
-    API --> QUEUE["Parallel Render Queue (max 2 jobs)"]
-    QUEUE --> PIPE["web_production_pipeline.py"]
-    PIPE --> TTS["tts_engine.py + audio_bed.py"]
-    PIPE --> RENDER["web_episode_renderer.mjs (3 shards)"]
-    PIPE --> QA["video_qa.py + subtitle_generator.py"]
-    QA --> STORE["data/projects/ & YT_VIDS/"]
-    STORE -->|"HTTP Attachment Stream"| U
+    U["Creator (Desktop or Phone)"] -->|"Upload Script"| UI["React Web UI (:3000)"]
+    UI -->|"API & Live Updates"| API["FastAPI Backend (:8080)"]
+    API --> DB[("SQLite Database")]
+    API --> Q["Render Queue (max 2 jobs)"]
+    Q --> ENG["Video Engine (TTS + Chromium + FFmpeg)"]
+    ENG --> OUT["1080p MP4 Export"]
+    OUT -->|"Notify & Download"| U
 ```
 
 ### Quality Assurance Gates
