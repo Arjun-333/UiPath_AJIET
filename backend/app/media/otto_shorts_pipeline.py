@@ -34,9 +34,22 @@ def _safe_title_filename(title: str, fallback: str) -> str:
     s = re.sub(r"\s+", " ", s).strip(" ._-")
     return (s[:110] or fallback)
 
-DEFAULT_SHORT_VOICE = "en-IN-NeerjaExpressiveNeural"
-DEFAULT_SHORT_RATE = "+22%"
-DEFAULT_SHORT_PITCH = "+6Hz"
+DEFAULT_SHORT_VOICE = "en-IN-PrabhatNeural"
+REEL_VOICE_POOL = [
+    "en-IN-PrabhatNeural",            # Indian English male — relatable everyday stories
+    "en-US-AndrewMultilingualNeural", # Warm, confident storyteller — Part 1 / Part 2 narratives
+    "en-US-BrianMultilingualNeural",  # Casual friendly buddy — Otto banter & analogies
+    "en-US-AvaMultilingualNeural",    # Expressive warm female — distinct from YT Neerja
+]
+DEFAULT_SHORT_RATE = "+6%"
+DEFAULT_SHORT_PITCH = "+1Hz"
+
+
+def pick_reel_voice(seed_key: str = "") -> str:
+    """Rotates cleanly across the 4 free Reels voices (distinct from YT Neerja)."""
+    if not seed_key:
+        return DEFAULT_SHORT_VOICE
+    return REEL_VOICE_POOL[sum(ord(c) for c in seed_key) % len(REEL_VOICE_POOL)]
 
 
 def _wav_dur(p: Path) -> float:
@@ -75,7 +88,7 @@ def render_otto_short(short_spec: Dict[str, Any], out_dir: Path | None = None) -
     export_dir.mkdir(parents=True, exist_ok=True)
 
     tts = TTSEngine(
-        voice=short_spec.get("voice") or DEFAULT_SHORT_VOICE,
+        voice=short_spec.get("voice") or pick_reel_voice(sid),
         rate=short_spec.get("rate") or DEFAULT_SHORT_RATE,
         pitch=short_spec.get("pitch") or DEFAULT_SHORT_PITCH,
         allow_fallback=False,
