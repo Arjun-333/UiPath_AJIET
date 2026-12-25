@@ -89,17 +89,6 @@ Producing a consistent, beginner-friendly technical tutorial series for a studen
 | **Automated QA & Review Gates** | Verifies full FFmpeg decode, audio loudness, silence gaps, motion density, factual/provenance labeling, and enforces human approval before release. |
 | **Web Dashboard for the Engine** | Upload scripts, monitor live render queues, browse exported videos, inspect QA checks, and view real SQLite-backed task telemetry (zero fabricated backfill data). |
 
-### Visual & Audio Vibe Presets
-
-| Preset ID | Polarity | Music Bed | Aesthetic |
-| :--- | :--- | :--- | :--- |
-| `obsidian_tech` | Dark | `tech_pulse` | Deep slate, cyan accent, subtle amber |
-| `clean_studio` | Light | `calm_acoustic` | Porcelain white, cobalt blue, crisp contrast |
-| `emerald_enterprise` | Dark | `corporate_warm` | Deep forest slate, emerald, champagne gold |
-| `midnight_indigo` | Dark | `neural_ambient` | Deep indigo, violet, ice cyan |
-| `warm_editorial` | Light | `editorial_soft` | Parchment linen, espresso ink, forest & terracotta |
-| `cyber_teal_lab` | Dark | `upbeat_synth` | Ocean teal, luminous aqua, amber highlights |
-
 ---
 
 ## How It Works
