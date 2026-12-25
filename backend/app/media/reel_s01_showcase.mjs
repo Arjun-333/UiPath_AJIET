@@ -171,10 +171,10 @@ function buildHtml(cfg) {
       <div class="sent-badge" id="sentCount">SENT 0 / 50</div>
       <div class="excel-strip">
         <div class="ex-row ex-head"><span>STUDENT</span><span>EMAIL</span><span>STATUS</span></div>
-        <div class="ex-row" id="er_0"><span>Alex R.</span><span style="color:#94a3b8;font-size:21px;">alex@ajiet.edu</span><span id="es_0" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
-        <div class="ex-row" id="er_1"><span>Priya K.</span><span style="color:#94a3b8;font-size:21px;">priya@ajiet.edu</span><span id="es_1" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
-        <div class="ex-row" id="er_2"><span>Rahul M.</span><span style="color:#94a3b8;font-size:21px;">rahul@ajiet.edu</span><span id="es_2" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
-        <div class="ex-row" id="er_3"><span>Sneha P.</span><span style="color:#94a3b8;font-size:21px;">sneha@ajiet.edu</span><span id="es_3" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
+        <div class="ex-row" id="er_0"><span>Darshan</span><span style="color:#94a3b8;font-size:21px;">darshan@ajiet.edu</span><span id="es_0" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
+        <div class="ex-row" id="er_1"><span>Mallika</span><span style="color:#94a3b8;font-size:21px;">mallika@ajiet.edu</span><span id="es_1" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
+        <div class="ex-row" id="er_2"><span>Shrinithi</span><span style="color:#94a3b8;font-size:21px;">shrinithi@ajiet.edu</span><span id="es_2" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
+        <div class="ex-row" id="er_3"><span>Vaishnavi</span><span style="color:#94a3b8;font-size:21px;">vaishnavi@ajiet.edu</span><span id="es_3" style="color:#fbbf24;font-size:20px;">QUEUED</span></div>
       </div>
       <!-- Animated Certificate Hero -->
       <div class="cert-card" id="certCard" style="left:325px;top:670px;">
@@ -184,7 +184,7 @@ function buildHtml(cfg) {
         </div>
         <div style="text-align:center;">
           <div style="font-size:16px;color:#64748b;font-weight:700;">Awarded to</div>
-          <div id="certName" style="font-size:40px;font-weight:900;color:#0f172a;">Alex R.</div>
+          <div id="certName" style="font-size:40px;font-weight:900;color:#0f172a;">Darshan</div>
         </div>
         <div style="height:8px;border-radius:999px;background:linear-gradient(90deg,#fa5a1e,#0284c7);"></div>
       </div>
@@ -203,9 +203,9 @@ function buildHtml(cfg) {
 
       <div class="master-tbl" id="masterTbl">
         <div class="mt-row mt-head"><span>STUDENT</span><span>CS LAB</span><span>RPA</span><span>RESULT</span></div>
-        <div class="mt-row" id="mr0"><span>Alex R.</span><span id="m0a">0</span><span id="m0b">0</span><span style="color:#34d399;">PASS</span></div>
-        <div class="mt-row" id="mr1"><span>Priya K.</span><span id="m1a">0</span><span id="m1b">0</span><span style="color:#34d399;">PASS</span></div>
-        <div class="mt-row" id="mr2"><span>Rahul M.</span><span id="m2a">0</span><span id="m2b">0</span><span style="color:#34d399;">PASS</span></div>
+        <div class="mt-row" id="mr0"><span>Pratham</span><span id="m0a">0</span><span id="m0b">0</span><span style="color:#34d399;">PASS</span></div>
+        <div class="mt-row" id="mr1"><span>Srijana</span><span id="m1a">0</span><span id="m1b">0</span><span style="color:#34d399;">PASS</span></div>
+        <div class="mt-row" id="mr2"><span>Vaibhav</span><span id="m2a">0</span><span id="m2b">0</span><span style="color:#34d399;">PASS</span></div>
         <div class="mt-row mt-total"><span>AVG SCORE</span><span id="avgA">0%</span><span id="avgB">0%</span><span>0 ERR</span></div>
       </div>
     </div>
@@ -229,7 +229,7 @@ function buildHtml(cfg) {
   const DATA = ${payload};
   const SC = DATA.scenes;
   const MESSY = ${JSON.stringify(messyRows)};
-  const NAMES = ['Alex R.', 'Priya K.', 'Rahul M.', 'Sneha P.'];
+  const NAMES = ['Darshan', 'Mallika', 'Shrinithi', 'Vaishnavi'];
   const CHECK_HTML = ${JSON.stringify(checkIcon)};
   const FILE_GREEN = ${JSON.stringify(fileIcon('#34d399'))};
   const $ = id => document.getElementById(id);

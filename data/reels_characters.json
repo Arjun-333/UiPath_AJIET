@@ -1,0 +1,34 @@
+{
+  "rule": "Never remove or rename any core_cast member. If a character name reappears across Reels or Part 1/Part 2 stories, keep their EXACT visual identity (skin tone, hair, outfit colors, accessory, and personality).",
+  "core_cast": [
+    {"name": "Darshan",   "gender": "male",   "role": "Tech Lead / Problem Solver",      "skin": "#e8b38a", "hair": "#1e293b", "outfit_primary": "#0284c7", "outfit_accent": "#f8fafc", "accessory": "glasses",         "default_voice": "en-IN-PrabhatNeural"},
+    {"name": "Mallika",   "gender": "female", "role": "Organized Student / Analyst",     "skin": "#ebb78e", "hair": "#1f2937", "outfit_primary": "#7c3aed", "outfit_accent": "#fde68a", "accessory": "notebook",        "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Shrinithi", "gender": "female", "role": "Storyteller / Creative Host",     "skin": "#edb990", "hair": "#1e293b", "outfit_primary": "#ea580c", "outfit_accent": "#fef3c7", "accessory": "earrings",        "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Vaishnavi", "gender": "female", "role": "Designer / Visual Perfectionist", "skin": "#f0be96", "hair": "#27272a", "outfit_primary": "#0d9488", "outfit_accent": "#f8fafc", "accessory": "stylist_scarf",   "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Srijana",   "gender": "female", "role": "QA Detective / Bug Catcher",      "skin": "#eab58d", "hair": "#1e293b", "outfit_primary": "#059669", "outfit_accent": "#d1fae5", "accessory": "magnifying_pin",  "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Pratham",   "gender": "male",   "role": "Builder / Late-Night Coder",      "skin": "#e4ad82", "hair": "#111827", "outfit_primary": "#1d4ed8", "outfit_accent": "#93c5fd", "accessory": "hoodie",          "default_voice": "en-US-AndrewMultilingualNeural"},
+    {"name": "Vaibhav",   "gender": "male",   "role": "Systems / Speed Optimizer",       "skin": "#e2ab80", "hair": "#1f2937", "outfit_primary": "#4f46e5", "outfit_accent": "#c7d2fe", "accessory": "watch",           "default_voice": "en-US-BrianMultilingualNeural"},
+    {"name": "Fazil",     "gender": "male",   "role": "Laddoo Stall Vendor (Recurring)", "skin": "#e5ab7d", "hair": "#1e293b", "outfit_primary": "#14b8a6", "outfit_accent": "#fb923c", "accessory": "turban_mustache", "default_voice": "en-IN-PrabhatNeural"},
+    {"name": "Iffah",     "gender": "female", "role": "Campus Event Coordinator",        "skin": "#f0bc94", "hair": "#1e293b", "outfit_primary": "#db2777", "outfit_accent": "#fce7f3", "accessory": "clipboard",       "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Jiya",      "gender": "female", "role": "Researcher / Fast Learner",       "skin": "#edb890", "hair": "#27272a", "outfit_primary": "#d97706", "outfit_accent": "#fef3c7", "accessory": "round_specs",     "default_voice": "en-US-AvaMultilingualNeural"}
+  ],
+  "expanded_cast": [
+    {"name": "Kiran",    "gender": "male",   "role": "Evening Chai Stall Owner",      "skin": "#e0a57a", "hair": "#1e293b", "outfit_primary": "#b45309", "outfit_accent": "#fde68a", "accessory": "apron",        "default_voice": "en-IN-PrabhatNeural"},
+    {"name": "Meera",    "gender": "female", "role": "Neighborhood Bakery Owner",     "skin": "#ebb68c", "hair": "#27272a", "outfit_primary": "#be123c", "outfit_accent": "#ffe4e6", "accessory": "baker_cap",    "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Rohan",    "gender": "male",   "role": "Sleepy Hostel Student",         "skin": "#e6af84", "hair": "#111827", "outfit_primary": "#334155", "outfit_accent": "#38bdf8", "accessory": "headphones",   "default_voice": "en-US-BrianMultilingualNeural"},
+    {"name": "Ananya",   "gender": "female", "role": "College Fest Treasurer",        "skin": "#edb990", "hair": "#1e293b", "outfit_primary": "#0284c7", "outfit_accent": "#bae6fd", "accessory": "calculator",   "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Suresh",   "gender": "male",   "role": "Campus Print-Shop Uncle",       "skin": "#d99d70", "hair": "#475569", "outfit_primary": "#475569", "outfit_accent": "#f1f5f9", "accessory": "reading_specs","default_voice": "en-IN-PrabhatNeural"},
+    {"name": "Kavya",    "gender": "female", "role": "Placement Cell Coordinator",    "skin": "#f0bd95", "hair": "#1e293b", "outfit_primary": "#0f766e", "outfit_accent": "#99f6e4", "accessory": "id_lanyard",   "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Aditya",   "gender": "male",   "role": "Scooter Repair Shop Owner",     "skin": "#de9e71", "hair": "#1e293b", "outfit_primary": "#1e3a8a", "outfit_accent": "#fbbf24", "accessory": "cap",          "default_voice": "en-IN-PrabhatNeural"},
+    {"name": "Nandini",  "gender": "female", "role": "Library & Records Lead",        "skin": "#e8b389", "hair": "#27272a", "outfit_primary": "#6d28d9", "outfit_accent": "#ddd6fe", "accessory": "specs",        "default_voice": "en-US-AvaMultilingualNeural"},
+    {"name": "Vikram",   "gender": "male",   "role": "Canteen Coupon Manager",        "skin": "#dfa276", "hair": "#1e293b", "outfit_primary": "#c2410c", "outfit_accent": "#ffedd5", "accessory": "mustache",     "default_voice": "en-IN-PrabhatNeural"},
+    {"name": "Pooja",    "gender": "female", "role": "Stationery & Bookshop Owner",   "skin": "#ebb78e", "hair": "#1f2937", "outfit_primary": "#15803d", "outfit_accent": "#dcfce7", "accessory": "pencil_bun",   "default_voice": "en-US-AvaMultilingualNeural"}
+  ],
+  "mascot": {
+    "name": "Otto",
+    "role": "Friendly UiPath Automation Guide (appears across every Reel)",
+    "outfit_primary": "#fa5a1e",
+    "outfit_accent": "#ffffff",
+    "visor_glow": "#38bdf8"
+  }
+}
