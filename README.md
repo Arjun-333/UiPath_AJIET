@@ -47,30 +47,6 @@ Producing a consistent, beginner-friendly technical tutorial series for a studen
 
 **[@UiPathCommunityAJIET](https://www.youtube.com/@UiPathCommunityAJIET)** &mdash; *UiPath Tutorials for Beginners*, rendered by this video engine.
 
-### Tutorial Series (`EP1`&ndash;`EP17`)
-
-`EP1` was created before AUTONOMIA; `EP2`&ndash;`EP17` were rendered with this video engine at `1920x1080`, `30 fps`, H.264 `yuv420p`, AAC `48 kHz` stereo, normalized to `-16.0 LUFS` with `10 s` constant mascot intro & outro bumpers.
-
-| Episode | Topic |
-| :--- | :--- |
-| EP1 | UiPath Studio Explained (Install & Explore Workspace) *(pre-AUTONOMIA)* |
-| EP2 | UiPath Activities Explained |
-| EP3 | Variables & Data Types |
-| EP4 | Conditional Logic (If, Else & Switch) |
-| EP5 | Loops (For Each & While) |
-| EP6 | Data Tables & Structured Data |
-| EP7 | Excel Automation |
-| EP8 | File & Folder Automation |
-| EP9 | PDF Automation & OCR |
-| EP10 | Email Automation |
-| EP11 | Web Automation |
-| EP12 | Orchestrator & Robots |
-| EP13 | REFramework Explained |
-| EP14 | API Integration & JSON |
-| EP15 | Exception Handling (Try Catch, Throw & Rethrow) |
-| EP16 | UiPath Selectors Explained |
-| EP17 | UiPath Database Automation Explained |
-
 ---
 
 ## What It Can Do
