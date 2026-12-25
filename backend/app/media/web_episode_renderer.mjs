@@ -146,7 +146,7 @@ function buildHtml(cfg) {
   .viewport { flex: 1; position: relative; overflow: hidden; margin: 16px 42px 0; border-radius: 18px; border: 1.5px solid ${th.vpBorder}; background: ${th.vp}; box-shadow: 0 18px 42px rgba(0,0,0,0.18); }
   .ambient-grid { position: absolute; inset: 0; background-image: linear-gradient(${th.light ? 'rgba(15,23,42,0.035)' : 'rgba(255,255,255,0.035)'} 1px, transparent 1px), linear-gradient(90deg, ${th.light ? 'rgba(15,23,42,0.035)' : 'rgba(255,255,255,0.035)'} 1px, transparent 1px); background-size: 56px 56px; z-index: 1; pointer-events: none; }
   .beat-bar { position: absolute; top: 0; left: 0; height: 5px; width: 0%; background: linear-gradient(90deg, ${th.accent}, ${th.accent2}); z-index: 95; }
-  .env-bg { position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; z-index: 0; will-change: transform; opacity: 0; }
+  .env-bg { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; z-index: 0; will-change: transform, opacity; opacity: 0; }
   .env-scrim { position: absolute; inset: 0; z-index: 2; opacity: 0; }
   .canvas { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px 72px; text-align: center; will-change: transform, opacity; }
   .tag { display: inline-block; padding: 6px 18px; border-radius: 999px; background: ${th.tagBg}; border: 1.5px solid ${th.accent}; color: ${th.tagText}; font-size: 13px; font-weight: 900; letter-spacing: 1.4px; margin-bottom: 16px; }
@@ -180,7 +180,8 @@ function buildHtml(cfg) {
     <div class="brand"><span class="brand-dot"></span>UiPath Community AJIET</div>
   </div>
   <div class="viewport">
-    <img class="env-bg" id="envBg" src="" alt="" />
+    <img class="env-bg" id="envBgA" src="" alt="" />
+    <img class="env-bg" id="envBgB" src="" alt="" />
     <div class="env-scrim" id="envScrim"></div>
     <div class="ambient-grid" id="ambGrid"></div>
     <div class="beat-bar" id="beatBar"></div>
@@ -204,6 +205,9 @@ function buildHtml(cfg) {
 
   let lastBeatIdx = -1;
   let lastEnvKey = '';
+  let activeBgSlot = 'A';
+  let envFadeStart = -99;
+  let envInit = false;
 
   const CURSOR_SVG = '<svg class="cursor-svg" viewBox="0 0 28 28"><path d="M4 2 L24 14 L14 16 L11 26 Z" fill="#fff" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/></svg>';
 
@@ -414,7 +418,7 @@ function buildHtml(cfg) {
     $('pfill').style.width = (gp * 100).toFixed(2) + '%';
     $('beatBar').style.width = (u * 100).toFixed(2) + '%';
 
-    // Swap DOM cleanly only on beat change
+    // Swap DOM cleanly only on beat change + double-buffered environment crossfade
     if (bi !== lastBeatIdx) {
       lastBeatIdx = bi;
       $('stageCanvas').innerHTML = renderBeatMarkup(b);
@@ -423,25 +427,35 @@ function buildHtml(cfg) {
       if (envKey !== lastEnvKey) {
         lastEnvKey = envKey;
         const src = DATA.imgMap[envKey] || '';
-        $('envBg').src = src;
-        $('envBg').style.opacity = src ? '1' : '0';
+        const nextSlot = activeBgSlot === 'A' ? 'B' : 'A';
+        const nextEl = $('envBg' + nextSlot);
+        if (src) nextEl.src = src;
+        nextEl.dataset.hasSrc = src ? '1' : '0';
+        envFadeStart = envInit ? tGlobal : -99;
+        activeBgSlot = nextSlot;
         const isHeroLight = b.kind === 'hero_env' && TH.light;
         $('envScrim').style.opacity = src ? '1' : '0';
         $('envScrim').style.background = isHeroLight
           ? 'linear-gradient(120deg, rgba(248,251,255,0.88) 0%, rgba(248,251,255,0.70) 56%, rgba(248,251,255,0.42) 100%)'
           : 'linear-gradient(135deg, rgba(7,12,24,0.72) 0%, rgba(7,12,24,0.82) 100%)';
       }
+      envInit = true;
       $('ottoBubble').innerHTML = escHtml(b.ottoTip || '');
     }
 
-    // Dynamic Ken Burns + ambient grid parallax on every frame
-    if (b.envImagePath) {
-      const dir = bi % 2 === 0 ? 1 : -1;
-      $('envBg').style.transform = \`scale(\${(1.0 + u * 0.09).toFixed(4)}) translate(\${(dir * u * 22).toFixed(1)}px, \${(-dir * u * 10).toFixed(1)}px)\`;
-    }
+    // Smooth 0.48s crossfade + Ken Burns parallax across double-buffered env layers
+    const curEl = $('envBg' + activeBgSlot);
+    const oldEl = $('envBg' + (activeBgSlot === 'A' ? 'B' : 'A'));
+    const fadeP = envFadeStart < -10 ? 1 : easeOutCubic(clamp((tGlobal - envFadeStart) / 0.48));
+    curEl.style.opacity = curEl.dataset.hasSrc === '1' ? fadeP.toFixed(3) : '0';
+    oldEl.style.opacity = oldEl.dataset.hasSrc === '1' ? (1 - fadeP).toFixed(3) : '0';
+    const dir = bi % 2 === 0 ? 1 : -1;
+    const bgTf = \`scale(\${(1.03 + u * 0.08).toFixed(4)}) translate(\${(dir * (u * 26 - 13)).toFixed(1)}px, \${(-dir * (u * 12 - 6)).toFixed(1)}px)\`;
+    if (curEl.dataset.hasSrc === '1') curEl.style.transform = bgTf;
+    if (oldEl.dataset.hasSrc === '1' && fadeP < 1) oldEl.style.transform = \`scale(\${(1.10).toFixed(4)})\`;
     $('ambGrid').style.transform = \`translate(\${((tGlobal * 8) % 56).toFixed(1)}px, \${((tGlobal * 4) % 56).toFixed(1)}px)\`;
 
-    // Smooth beat entrance transition (zoom/slide punch) + gentle Otto side shift
+    // Smooth beat entrance transition + subtle documentary camera push & mid-beat settle
     const ent = easeOutCubic(clamp(tBeat / 0.42));
     const exit = 1 - smoothstep(clamp((u - 0.92) / 0.08)) * 0.15;
     const hasOtto = Boolean(b.ottoTip);
@@ -453,8 +467,10 @@ function buildHtml(cfg) {
       shiftX = (ottoSide === 'right' ? -165 : 165) * ottoP;
     }
     const baseScale = DATA.contentScale || 1.0;
-    const scVal = (0.94 + ent * 0.06 - ottoP * 0.08) * baseScale;
-    const slideY = (1 - ent) * 32;
+    const cutKick = bi > 0 ? Math.exp(-tBeat * 7.5) * 0.022 : 0;
+    const microPush = (b.kind === 'code_block' || b.kind === 'typing_terminal') ? (u * 0.010) : (u * 0.022);
+    const scVal = (0.95 + ent * 0.05 + cutKick + microPush - ottoP * 0.08) * baseScale;
+    const slideY = (1 - ent) * 28 - (u * 6);
     $('stageCanvas').style.opacity = (ent * exit).toFixed(3);
     $('stageCanvas').style.transform = \`translate(\${shiftX.toFixed(1)}px, \${slideY.toFixed(1)}px) scale(\${scVal.toFixed(4)})\`;
 

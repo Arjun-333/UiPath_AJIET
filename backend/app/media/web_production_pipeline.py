@@ -335,6 +335,49 @@ def build_dynamic_beats_for_scene(
     return beats, env_cursor, last_kind
 
 
+def _write_yt_micro_sfx(
+    path: Path,
+    dur: float,
+    whoosh_times: List[float],
+    chime_times: List[float],
+    tick_times: List[float],
+    sr: int = 48000,
+) -> None:
+    """Synthesize broadcast-subtle micro-SFX (scene whoosh, code/flow chime, checklist tick)."""
+    import numpy as np
+    rng = np.random.default_rng(7)
+    n = int(dur * sr)
+    buf = np.zeros(n, dtype=np.float32)
+
+    for wt in whoosh_times:
+        wi, wl = int(max(0.0, wt - 0.15) * sr), int(0.30 * sr)
+        if 0 <= wi and wi + wl < n:
+            noise = rng.normal(0.0, 1.0, wl).astype(np.float32)
+            sw = np.convolve(noise, np.ones(26, dtype=np.float32) / 26.0, mode="same")
+            env = np.sin(np.linspace(0, np.pi, wl)) ** 1.8
+            buf[wi:wi + wl] += 0.16 * sw * env
+
+    for ct in chime_times:
+        for off, freq in [(0.0, 880.0), (0.075, 1318.5)]:
+            ci, cl = int((ct + off) * sr), int(0.30 * sr)
+            if 0 <= ci and ci + cl < n:
+                tt = np.linspace(0, 0.30, cl, endpoint=False)
+                buf[ci:ci + cl] += 0.085 * np.sin(2 * np.pi * freq * tt) * np.exp(-tt * 11.0)
+
+    for tk in tick_times:
+        ti, tl = int(tk * sr), int(0.032 * sr)
+        if 0 <= ti and ti + tl < n:
+            tt = np.linspace(0, 0.032, tl, endpoint=False)
+            buf[ti:ti + tl] += 0.055 * np.sin(2 * np.pi * 1120.0 * tt) * np.exp(-tt * 90.0)
+
+    pcm = (np.clip(buf, -0.95, 0.95) * 32767).astype(np.int16)
+    with wave.open(str(path), "wb") as ww:
+        ww.setnchannels(2)
+        ww.setsampwidth(2)
+        ww.setframerate(sr)
+        ww.writeframes(np.stack([pcm, pcm], axis=1).reshape(-1).tobytes())
+
+
 def _run_pipeline_sync(
     project_id: str,
     title: str,
@@ -369,6 +412,9 @@ def _run_pipeline_sync(
     all_beats: List[Dict[str, Any]] = []
     sub_scenes: List[Dict[str, Any]] = []
     sfx_cues: List[float] = []
+    scene_whoosh_cues: List[float] = []
+    chime_cues: List[float] = []
+    tick_cues: List[float] = []
     env_cursor = 0
     prev_kind = ""
 
@@ -431,10 +477,17 @@ def _run_pipeline_sync(
             beat_target_sec=float(tuning.get("beat_target_sec", 6.4)),
         )
         all_beats.extend(sc_beats)
-        # Subtle transition SFX on beat cuts (capped for clean pacing)
+        # Subtle transition SFX on scene/beat cuts (broadcast-clean, capped for pacing)
+        if idx > 0 and cursor > 0.5:
+            scene_whoosh_cues.append(cursor)
         for b in sc_beats:
             if b["start"] > 0.5:
                 sfx_cues.append(b["start"])
+            if b.get("kind") in ("code_block", "flow_pipeline"):
+                chime_cues.append(b["start"] + 0.08)
+            elif b.get("kind") == "checklist_tick":
+                for k_i in range(min(3, len(b.get("items") or []))):
+                    tick_cues.append(b["start"] + 0.45 + k_i * 0.55)
 
         sub_scenes.append({
             "scene_id": sc_id,
@@ -470,14 +523,17 @@ def _run_pipeline_sync(
     generate_ambient_bed(total_body, bed, sample_rate=48000, mood=vibe.get("music_mood", "tech_pulse"))
     bsfx = tmp_dir / "bsfx.wav"
     mix_sfx_cues_into_bed(bed, sfx_cues, bsfx, sfx_gain_db=-26.0)
+    msfx = tmp_dir / "yt_micro_sfx.wav"
+    _write_yt_micro_sfx(msfx, total_body, scene_whoosh_cues, chime_cues, tick_cues)
     mpre = tmp_dir / "mpre.wav"
     fs_t = max(0.0, total_body - 1.5)
     fc = (f"[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=2[vm][vs];"
           f"[vs]apad=whole_dur={total_body:.3f}[vsp];"
           f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.22,afade=t=in:st=0:d=0.5,afade=t=out:st={fs_t:.2f}:d=1.4[mp];"
           f"[mp][vsp]sidechaincompress=threshold=0.025:ratio=6:attack=35:release=340[md];"
-          f"[vm][md]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total_body:.3f},asetpts=N/SR/TB[aout]")
-    subprocess.run([FFMPEG_PATH, "-y", "-i", str(vm), "-i", str(bsfx), "-filter_complex", fc,
+          f"[2:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.28[sfx];"
+          f"[vm][md][sfx]amix=inputs=3:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total_body:.3f},asetpts=N/SR/TB[aout]")
+    subprocess.run([FFMPEG_PATH, "-y", "-i", str(vm), "-i", str(bsfx), "-i", str(msfx), "-filter_complex", fc,
                     "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(mpre)],
                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     p1 = subprocess.run([FFMPEG_PATH, "-y", "-i", str(mpre), "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
