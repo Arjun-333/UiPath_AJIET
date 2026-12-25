@@ -1,0 +1,100 @@
+[
+  {
+    "id": "S04_invoice_blink",
+    "title": "This Bot Reads 100 Invoices Before You Finish Blinking",
+    "theme": "cyber_teal",
+    "music_mood": "upbeat_synth",
+    "caption": "Manual invoice data entry is officially outdated. Here is how automation pulls every field cleanly.",
+    "hashtags": ["#UiPath", "#DocumentUnderstanding", "#RPA", "#Automation", "#UiPathCommunityAJIET", "#Shorts"],
+    "beats": [
+      {"kicker": "TIME KILLER", "headline": "100 Invoices. One Human. Zero Sleep.", "sub": "Why are teams still typing PDFs?", "icon": "clock", "pose": "wow", "narration": "Still typing invoice numbers from PDFs into Excel? Watch how a robot finishes one hundred invoices before your coffee cools."},
+      {"kicker": "STEP 01", "headline": "Spot the PDF automatically", "sub": "No opening folders one by one", "icon": "file", "pose": "point", "narration": "First, the bot watches your folder and grabs every new PDF the second it arrives."},
+      {"kicker": "STEP 02", "headline": "Extract totals, dates & names", "stat": "Zero manual typing", "icon": "zap", "pose": "point", "narration": "Next, OCR and extraction rules pull the invoice number, date, and total amount straight into a clean table."},
+      {"kicker": "PAYOFF", "headline": "Hours of work done in minutes", "sub": "Follow UiPath Community AJIET", "icon": "check", "pose": "excited", "narration": "Five hours of copy-paste becomes a quick sip of coffee. Follow UiPath Community AJIET to build smarter bots!"}
+    ]
+  },
+  {
+    "id": "S05_email_chaos",
+    "title": "Never Sort 200 Unread Emails Manually Again",
+    "theme": "solar_amber",
+    "music_mood": "tech_pulse",
+    "caption": "Inbox overflowing every morning? Let an automation sort attachments, tag urgent mails, and alert you.",
+    "hashtags": ["#EmailAutomation", "#UiPath", "#Productivity", "#RPA", "#UiPathCommunityAJIET", "#Reels"],
+    "beats": [
+      {"kicker": "INBOX PANIC", "headline": "200 Unread Emails Every Morning?", "sub": "Let a robot triage first", "icon": "alert", "pose": "wow", "narration": "Waking up to two hundred unread emails is pain. Here is how a tiny automation cleans your inbox before you even log in."},
+      {"kicker": "FILTER", "headline": "Keep urgent mails, archive noise", "sub": "Rules check sender & subject fast", "icon": "zap", "pose": "point", "narration": "The bot scans every subject line, flags urgent requests, and moves routine notifications out of your way."},
+      {"kicker": "ATTACHMENTS", "headline": "Auto-save every PDF & sheet", "stat": "Sorted by sender & date", "icon": "file", "pose": "think", "narration": "Any attached invoice or report? Saved automatically into the exact folder with a clean timestamp."},
+      {"kicker": "CLEAN START", "headline": "Open your inbox already organized", "sub": "Save this for your next project", "icon": "spark", "pose": "excited", "narration": "Zero chaos, zero missed attachments. Save this Reel and follow for daily automation wins!"}
+    ]
+  },
+  {
+    "id": "S06_excel_copy_paste",
+    "title": "Stop Copy-Pasting Between Excel Files",
+    "theme": "electric_orange",
+    "music_mood": "upbeat_synth",
+    "caption": "Ctrl+C and Ctrl+V are slowing you down. Merge dozens of spreadsheets accurately with one UiPath workflow.",
+    "hashtags": ["#Excel", "#UiPath", "#RPA", "#DataAutomation", "#UiPathCommunityAJIET", "#Shorts"],
+    "beats": [
+      {"kicker": "HARD TRUTH", "headline": "Still Using Ctrl+C Across 10 Sheets?", "sub": "One slip ruins the whole report", "icon": "alert", "pose": "wow", "narration": "If you still copy-paste rows between ten Excel files every week, stop right now! One missed row breaks everything."},
+      {"kicker": "THE FIX", "headline": "Read every sheet into one Data Table", "stat": "100% consistent columns", "icon": "zap", "pose": "point", "narration": "A UiPath workflow loops through every file, merges the data tables, and updates formulas automatically."},
+      {"kicker": "BONUS", "headline": "Color-code failures & export PDF", "sub": "Ready to send automatically", "icon": "check", "pose": "wave", "narration": "It even highlights errors, saves the final report, and emails your team automatically."},
+      {"kicker": "UPGRADE", "headline": "Work smarter, not slower", "sub": "Follow UiPath Community AJIET", "icon": "spark", "pose": "excited", "narration": "Ditch manual spreadsheets forever. Follow UiPath Community AJIET to learn Excel automation step by step!"}
+    ]
+  },
+  {
+    "id": "S07_ai_guardrails",
+    "title": "Why Smart AI Still Needs Automation Guardrails",
+    "theme": "midnight_violet",
+    "music_mood": "neural_ambient",
+    "caption": "AI alone can guess wrong. Pairing AI reasoning with deterministic RPA checks keeps workflows reliable.",
+    "hashtags": ["#AIAgents", "#RPA", "#Automation", "#TechTips", "#UiPathCommunityAJIET", "#Reels"],
+    "beats": [
+      {"kicker": "HOT TAKE", "headline": "AI Alone Will Break Your Workflow", "sub": "Here is why pros add guardrails", "icon": "shield", "pose": "wow", "narration": "Hot take: letting raw AI run your business steps without checks is risky! One confident guess can cause chaos."},
+      {"kicker": "THE PROBLEM", "headline": "AI is creative, not always exact", "sub": "Formats, numbers & IDs can drift", "icon": "alert", "pose": "think", "narration": "AI shines at reading messy text, but it can still invent a number or drop a required field."},
+      {"kicker": "THE FIX", "headline": "Wrap AI inside strict RPA checks", "stat": "Validate before executing", "icon": "shield", "pose": "point", "narration": "Smart teams wrap AI inside deterministic rules: check formats, verify totals, and pause for human review when unsure."},
+      {"kicker": "RULE OF THUMB", "headline": "AI drafts. Rules verify. Humans approve.", "sub": "Follow for real-world AI + RPA", "icon": "check", "pose": "excited", "narration": "AI drafts, rules verify, and humans stay in control. Follow UiPath Community AJIET for real-world automation!"}
+    ]
+  },
+  {
+    "id": "S08_pdf_scan_ocr",
+    "title": "How Robots Read Blurry Scanned PDFs",
+    "theme": "clean_pop",
+    "music_mood": "tech_pulse",
+    "caption": "Normal copy-paste fails on scanned images. OCR lets your automation read printed pages directly.",
+    "hashtags": ["#OCR", "#PDFAutomation", "#UiPath", "#RPA", "#UiPathCommunityAJIET", "#Shorts"],
+    "beats": [
+      {"kicker": "MYSTERY SOLVED", "headline": "Why Copy-Paste Fails on Scanned PDFs", "sub": "They look like text — but are images", "icon": "file", "pose": "wow", "narration": "Ever tried selecting text in a scanned PDF and nothing happens? That is because your computer only sees a flat photo."},
+      {"kicker": "ENTER OCR", "headline": "Optical Character Recognition", "stat": "Turns pixels into real text", "icon": "zap", "pose": "point", "narration": "OCR scans the image pixel by pixel, spots every letter shape, and converts the page into usable text."},
+      {"kicker": "PRO TIP", "headline": "Always double-check blurry scans", "sub": "Low lighting lowers accuracy", "icon": "shield", "pose": "think", "narration": "Pro tip: crooked scans and shadows confuse OCR, so always validate key numbers like totals and dates."},
+      {"kicker": "NEXT LEVEL", "headline": "Digitize paper stacks in seconds", "sub": "Follow UiPath Community AJIET", "icon": "spark", "pose": "excited", "narration": "Now you know how bots read paper! Follow UiPath Community AJIET for more crisp tech explainers."}
+    ]
+  },
+  {
+    "id": "S09_monday_report_sleep",
+    "title": "Generate Monday's Report While You Sleep",
+    "theme": "cyber_teal",
+    "music_mood": "corporate_warm",
+    "caption": "Unattended robots + Orchestrator triggers let your reports run at 6 AM automatically.",
+    "hashtags": ["#Orchestrator", "#UiPath", "#UnattendedBot", "#Automation", "#UiPathCommunityAJIET", "#Reels"],
+    "beats": [
+      {"kicker": "IMAGINE THIS", "headline": "Monday's Report Done at 6 AM", "sub": "Before your alarm even rings", "icon": "clock", "pose": "wow", "narration": "Imagine waking up on Monday morning and your weekly report is already built, checked, and waiting in your inbox."},
+      {"kicker": "THE SECRET", "headline": "Scheduled Unattended Robots", "stat": "Runs on a timer, 24/7", "icon": "bot", "pose": "point", "narration": "Publish your workflow once, attach a time trigger in Orchestrator, and let an unattended robot handle the run."},
+      {"kicker": "SAFETY NET", "headline": "Logs & alerts track every run", "sub": "Know instantly if something fails", "icon": "shield", "pose": "think", "narration": "Every job logs its status — Pending, Running, Successful, or Faulted — so you never fly blind."},
+      {"kicker": "YOUR MOVE", "headline": "Automate once. Benefit every week.", "sub": "Follow UiPath Community AJIET", "icon": "spark", "pose": "excited", "narration": "Build it once and let it work every week. Follow UiPath Community AJIET to level up your automation game!"}
+    ]
+  },
+  {
+    "id": "S10_web_scraping_fast",
+    "title": "Grab 500 Product Prices Without Clicking Once",
+    "theme": "solar_amber",
+    "music_mood": "upbeat_synth",
+    "caption": "Stop copying web tables row by row. Extract structured data directly into Excel in seconds.",
+    "hashtags": ["#WebAutomation", "#DataExtraction", "#UiPath", "#RPA", "#UiPathCommunityAJIET", "#Shorts"],
+    "beats": [
+      {"kicker": "SPEED RUN", "headline": "500 Web Rows. Zero Manual Clicks.", "sub": "Stop copying tables by hand", "icon": "zap", "pose": "wow", "narration": "Need five hundred product prices from a website into Excel? Do not click copy five hundred times!"},
+      {"kicker": "ONE ACTIVITY", "headline": "Extract Table Data in seconds", "stat": "Turns HTML into a Data Table", "icon": "file", "pose": "point", "narration": "Indicate the pattern once, and UiPath captures every name, category, and price straight into a clean table."},
+      {"kicker": "PLAY SMART", "headline": "Always use authorized practice sites", "sub": "Respect rate limits & terms", "icon": "shield", "pose": "think", "narration": "Remember: test on authorized practice sites and respect website rules before running big extractions."},
+      {"kicker": "SAVE TIME", "headline": "Web to Excel in one workflow", "sub": "Follow UiPath Community AJIET", "icon": "check", "pose": "excited", "narration": "From web page to Excel in seconds. Follow UiPath Community AJIET and stop doing robot work manually!"}
+    ]
+  }
+]
