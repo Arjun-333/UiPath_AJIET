@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/ajiet_logo.png" alt="UiPath Community AJIET Logo" width="120" />
+<img src="./docs/assets/ajiet_logo.png" alt="UiPath Community AJIET Logo" width="144" />
 
 # AUTONOMIA
 
