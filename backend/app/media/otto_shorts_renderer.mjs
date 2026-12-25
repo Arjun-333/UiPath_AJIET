@@ -4,14 +4,13 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * AUTONOMIA Vertical Otto Shorts / Reels Renderer — v2 Dynamic Scenes (9:16 • 1080x1920)
- * - Every beat switches layout, background energy & Otto screen position!
- *     center_hero | split_left | split_right | big_stat_slam | finale_celebrate
- * - Animated topic prop widgets (flying renamed files, sliding mail envelopes,
- *   live Excel row checks, spinning clock/gear, pulsing shield, speed streaks)
- * - Drifting geometric particles, pulsing radial starburst, subtle camera whip-pan/zoom cuts
- * - Live speech-wave bars flanking Otto + expressive eyes, talking smile & arm choreography
- * - Strict YouTube Shorts / Instagram Reels safe zones; zero emojis (SVG vectors only)
+ * AUTONOMIA Vertical Otto Shorts / Reels Renderer — v3 Multi-Format Engine (9:16 • 1080x1920)
+ * 4 truly distinct Reel/Short templates so consecutive videos never look alike:
+ *   - countdown_list : Giant #1/#2/#3 slams + Otto hopping beside live prop widgets
+ *   - vs_battle      : Glowing duel header + animated VS badge + side-to-side referee choreography
+ *   - myth_buster    : Subtle hazard-stripe energy + slamming TRAP!/FIX! stamp badges
+ *   - speedrun_steps : Live ticking stopwatch + vertical connected progress timeline beside Otto
+ * Strict YouTube Shorts / Instagram Reels safe zones; zero emojis (SVG vectors only)
  */
 
 const THEMES = {
@@ -155,6 +154,7 @@ function buildHtml(cfg) {
   const th = THEMES[cfg.theme] || THEMES.electric_orange;
   const payload = JSON.stringify({
     handle: cfg.handle || '@UiPathCommunityAJIET',
+    format: cfg.format || 'countdown_list',
     th,
     beats: cfg.beats || [],
     iconSvgs: {
@@ -209,6 +209,17 @@ function buildHtml(cfg) {
   #eqRow { position: absolute; top: 1320px; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; height: 48px; z-index: 28; }
   .eq-bar { width: 10px; border-radius: 999px; background: linear-gradient(180deg, ${th.accent2}, ${th.accent}); height: 12px; }
 
+  /* Format-specific overlays (v3_formats) */
+  #hazardBar { position: absolute; left: 0; right: 0; top: 146px; height: 14px; background: repeating-linear-gradient(-45deg, #ef4444 0px, #ef4444 22px, #0f172a 22px, #0f172a 44px); opacity: 0; z-index: 55; }
+  #stopwatch { position: absolute; top: 72px; right: 56px; padding: 10px 22px; border-radius: 999px; background: rgba(15,23,42,0.88); border: 2px solid ${th.accent2}; color: ${th.accent2}; font-family: 'Ubuntu Mono', monospace; font-size: 26px; font-weight: 900; z-index: 65; display: none; }
+  #bigCounter { position: absolute; top: 530px; left: 50%; transform: translateX(-50%); font-size: 168px; font-weight: 900; letter-spacing: -4px; color: ${th.accent}; text-shadow: 0 18px 40px rgba(0,0,0,0.42); opacity: 0; z-index: 12; pointer-events: none; line-height: 1; }
+  .stamp-badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 22px; border-radius: 12px; font-size: 24px; font-weight: 900; letter-spacing: 2px; border: 3px solid currentColor; transform: rotate(-4deg); }
+  .vs-arena { display: grid; grid-template-columns: 1fr 78px 1fr; gap: 14px; align-items: stretch; width: 100%; }
+  .vs-box { border-radius: 26px; padding: 26px 20px; background: ${th.card}; border: 3px solid ${th.cardBorder}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 18px 40px rgba(0,0,0,0.32); }
+  .vs-orb { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, ${th.accent}, ${th.accent2}); color: #fff; font-size: 26px; font-weight: 900; display: flex; align-items: center; justify-content: center; margin: auto; box-shadow: 0 10px 26px rgba(0,0,0,0.35); }
+  .tl-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: rgba(148,163,184,0.12); border: 1.5px solid rgba(148,163,184,0.28); font-size: 21px; font-weight: 800; color: ${th.ink}; position: relative; }
+  .tl-dot { width: 32px; height: 32px; border-radius: 50%; background: ${th.accent}; color: #fff; font-size: 16px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .tl-dot.done { background: #16a34a; }
   #confettiLayer { position: absolute; inset: 0; pointer-events: none; z-index: 50; }
   .confetti { position: absolute; border-radius: 4px; }
   .chip { position: absolute; border-radius: 14px; border: 2px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); }
@@ -224,6 +235,9 @@ function buildHtml(cfg) {
     </svg>
     <div id="shockRing"></div>
     <div class="top-progress" id="prog"></div>
+    <div id="hazardBar"></div>
+    <div id="stopwatch">00.0s</div>
+    <div id="bigCounter"></div>
     <div class="brand-pill"><span class="brand-dot"></span>${cfg.handle || '@UiPathCommunityAJIET'}</div>
     <div id="stageCard"></div>
     <div id="propPanel"></div>
@@ -262,7 +276,40 @@ function buildHtml(cfg) {
     return (bi % 2 === 1) ? 'split_left' : 'split_right';
   }
 
-  function buildPropHtml(b) {
+  const FMT = DATA.format || 'countdown_list';
+  if (FMT === 'speedrun_steps') $('stopwatch').style.display = 'inline-block';
+  if (FMT === 'myth_buster') $('hazardBar').style.opacity = '0.92';
+
+  function buildPropHtml(b, bi) {
+    if (FMT === 'speedrun_steps') {
+      const steps = ['Detect Input', 'Extract Data', 'Export Clean'];
+      return \`<div class="prop-card" style="border-color:\${TH.accent};">
+        <div class="prop-tag">SPEEDRUN TIMELINE</div>
+        \${steps.map((st, idx) => {
+          const active = idx < Math.max(1, bi);
+          return \`<div class="tl-item" id="pr_\${idx}"><div class="tl-dot \${active ? 'done' : ''}">\${idx+1}</div><span>\${st}</span></div>\`;
+        }).join('')}
+        <div class="mini-bar"><div class="mini-bar-fill" id="propProg" style="width:10%;"></div></div>
+      </div>\`;
+    }
+    if (FMT === 'myth_buster') {
+      return \`<div class="prop-card" style="border-color:#ef4444;">
+        <div class="prop-tag" style="color:#f87171;">CRASH DETECTOR</div>
+        <div class="prop-row" id="pr_0">\${DATA.iconSvgs.alert}<span>Risk Spotted</span><span class="prop-badge" id="pb_0" style="background:#ef4444;">FAIL</span></div>
+        <div class="prop-row" id="pr_1">\${DATA.iconSvgs.shield}<span>Apply Guard</span><span class="prop-badge" id="pb_1">FIX</span></div>
+        <div class="prop-row" id="pr_2">\${DATA.iconSvgs.check}<span>Stable Run</span><span class="prop-badge" id="pb_2">SAFE</span></div>
+        <div class="mini-bar"><div class="mini-bar-fill" id="propProg" style="width:10%;"></div></div>
+      </div>\`;
+    }
+    if (FMT === 'vs_battle') {
+      return \`<div class="prop-card" style="border-color:\${TH.accent2};">
+        <div class="prop-tag">SCOREBOARD</div>
+        <div class="prop-row" id="pr_0">\${DATA.iconSvgs.zap}<span>Speed</span><span class="prop-badge" id="pb_0">\${bi===1?'BOT':'TIE'}</span></div>
+        <div class="prop-row" id="pr_1">\${DATA.iconSvgs.spark}<span>Flexibility</span><span class="prop-badge" id="pb_1" style="background:#0284c7;">\${bi>=2?'AI':'WAIT'}</span></div>
+        <div class="prop-row" id="pr_2">\${DATA.iconSvgs.shield}<span>Best Move</span><span class="prop-badge" id="pb_2">BOTH</span></div>
+        <div class="mini-bar"><div class="mini-bar-fill" id="propProg" style="width:10%;"></div></div>
+      </div>\`;
+    }
     const ic = b.icon || 'spark';
     if (ic === 'file') {
       return \`<div class="prop-card">
@@ -300,8 +347,25 @@ function buildHtml(cfg) {
     </div>\`;
   }
 
-  function renderBeatCard(b) {
+  function renderBeatCard(b, bi) {
     const iconHtml = DATA.iconSvgs[b.icon] || DATA.iconSvgs.spark;
+    if (FMT === 'vs_battle' && bi === 0) {
+      return \`<div class="vs-arena" id="cardPop">
+        <div class="vs-box" style="border-color:#0284c7;">\${DATA.iconSvgs.zap}<div style="font-size:38px;font-weight:900;color:\${TH.ink};">RPA BOT</div><div style="font-size:21px;font-weight:700;color:\${TH.sub};">Exact Rules</div></div>
+        <div class="vs-orb">VS</div>
+        <div class="vs-box" style="border-color:#fa5a1e;">\${DATA.iconSvgs.spark}<div style="font-size:38px;font-weight:900;color:\${TH.ink};">AI AGENT</div><div style="font-size:21px;font-weight:700;color:\${TH.sub};">Smart Steps</div></div>
+      </div>
+      <div class="callout-card" style="margin-top:16px;padding:24px 30px;"><div class="hook-title" style="font-size:48px;">\${esc(b.headline || '')}</div><div class="sub-line">\${esc(b.sub || '')}</div></div>\`;
+    }
+    if (FMT === 'myth_buster') {
+      const isTrap = bi > 0 && bi < BEATS.length - 1;
+      const stamp = isTrap
+        ? \`<div class="stamp-badge" style="color:#ef4444;background:rgba(239,68,68,0.12);">TRAP #\${bi}</div>\`
+        : (bi === BEATS.length - 1 ? \`<div class="stamp-badge" style="color:#22c55e;background:rgba(34,197,94,0.12);transform:rotate(2deg);">FIXED</div>\` : \`<div class="kicker">\${iconHtml}<span>\${esc(b.kicker || '')}</span></div>\`);
+      const stat = b.stat ? \`<div class="stat-pill" id="statPop">\${esc(b.stat)}</div>\` : '';
+      const sub = b.sub ? \`<div class="sub-line">\${esc(b.sub)}</div>\` : '';
+      return \`<div class="callout-card" id="cardPop" style="border-color:\${isTrap ? '#ef4444' : TH.cardBorder};">\${stamp}<div class="hook-title">\${esc(b.headline || '')}</div>\${sub}\${stat}</div>\`;
+    }
     const kicker = b.kicker ? \`<div class="kicker">\${iconHtml}<span>\${esc(b.kicker)}</span></div>\` : '';
     const stat = b.stat ? \`<div class="stat-pill" id="statPop">\${esc(b.stat)}</div>\` : '';
     const sub = b.sub ? \`<div class="sub-line">\${esc(b.sub)}</div>\` : '';
@@ -349,8 +413,20 @@ function buildHtml(cfg) {
       lastBeat = bi;
       lastLayout = layout;
       $('sceneBg').style.background = (bi % 2 === 0) ? TH.bg : TH.bgAlt;
-      $('stageCard').innerHTML = renderBeatCard(b);
-      $('propPanel').innerHTML = (layout === 'split_left' || layout === 'split_right') ? buildPropHtml(b) : '';
+      $('stageCard').innerHTML = renderBeatCard(b, bi);
+      $('propPanel').innerHTML = (layout === 'split_left' || layout === 'split_right') ? buildPropHtml(b, bi) : '';
+      if (FMT === 'countdown_list' && bi > 0 && bi < BEATS.length - 1) {
+        $('bigCounter').textContent = '#0' + bi;
+        $('bigCounter').style.opacity = '0.20';
+      } else {
+        $('bigCounter').style.opacity = '0';
+      }
+    }
+    if (FMT === 'speedrun_steps') {
+      $('stopwatch').textContent = tGlobal.toFixed(1).padStart(4, '0') + 's';
+    }
+    if (FMT === 'myth_buster') {
+      $('hazardBar').style.backgroundPosition = (tGlobal * 60).toFixed(1) + 'px 0px';
     }
 
     // Crisp camera cut flash on scene change (ultra-brief 0.14s)
@@ -538,4 +614,4 @@ if (workers === 1) {
 }
 
 await browser.close();
-console.log(JSON.stringify({ ok: true, width: 1080, height: 1920, frames: totalFrames, totalDur, workers, beats: (cfg.beats || []).length, engine: 'otto_shorts_v2_dynamic', outputVideoPath }));
+console.log(JSON.stringify({ ok: true, width: 1080, height: 1920, frames: totalFrames, totalDur, workers, format: cfg.format || 'countdown_list', beats: (cfg.beats || []).length, engine: 'otto_shorts_v3_formats', outputVideoPath }));

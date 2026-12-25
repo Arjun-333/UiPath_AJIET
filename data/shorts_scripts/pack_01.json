@@ -2,6 +2,7 @@
   {
     "id": "S01_college_tasks",
     "title": "3 Boring College Tasks You Can Automate in 60 Seconds",
+    "format": "countdown_list",
     "theme": "electric_orange",
     "music_mood": "upbeat_synth",
     "caption": "Stop wasting hours on repetitive college work. Otto breaks down 3 real tasks you can automate fast with UiPath.",
@@ -52,6 +53,7 @@
   {
     "id": "S02_rpa_vs_ai_agent",
     "title": "RPA vs AI Agents — Explained by Otto in 40 Seconds",
+    "format": "vs_battle",
     "theme": "clean_pop",
     "music_mood": "tech_pulse",
     "caption": "Everyone confuses RPA bots and AI agents. Here is the simplest explanation in under 45 seconds.",
@@ -94,6 +96,7 @@
   {
     "id": "S03_why_bots_crash",
     "title": "Why 90% of Beginner Bots Crash on Day 1",
+    "format": "myth_buster",
     "theme": "midnight_violet",
     "music_mood": "neural_ambient",
     "caption": "Avoid the 3 beginner mistakes that break UiPath automations the moment a webpage updates.",

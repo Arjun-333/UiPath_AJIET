@@ -2,6 +2,7 @@
   {
     "id": "S04_invoice_blink",
     "title": "This Bot Reads 100 Invoices Before You Finish Blinking",
+    "format": "speedrun_steps",
     "theme": "cyber_teal",
     "music_mood": "upbeat_synth",
     "caption": "Manual invoice data entry is officially outdated. Here is how automation pulls every field cleanly.",
@@ -16,6 +17,7 @@
   {
     "id": "S05_email_chaos",
     "title": "Never Sort 200 Unread Emails Manually Again",
+    "format": "speedrun_steps",
     "theme": "solar_amber",
     "music_mood": "tech_pulse",
     "caption": "Inbox overflowing every morning? Let an automation sort attachments, tag urgent mails, and alert you.",
@@ -30,6 +32,7 @@
   {
     "id": "S06_excel_copy_paste",
     "title": "Stop Copy-Pasting Between Excel Files",
+    "format": "myth_buster",
     "theme": "electric_orange",
     "music_mood": "upbeat_synth",
     "caption": "Ctrl+C and Ctrl+V are slowing you down. Merge dozens of spreadsheets accurately with one UiPath workflow.",
@@ -44,6 +47,7 @@
   {
     "id": "S07_ai_guardrails",
     "title": "Why Smart AI Still Needs Automation Guardrails",
+    "format": "vs_battle",
     "theme": "midnight_violet",
     "music_mood": "neural_ambient",
     "caption": "AI alone can guess wrong. Pairing AI reasoning with deterministic RPA checks keeps workflows reliable.",
@@ -58,6 +62,7 @@
   {
     "id": "S08_pdf_scan_ocr",
     "title": "How Robots Read Blurry Scanned PDFs",
+    "format": "countdown_list",
     "theme": "clean_pop",
     "music_mood": "tech_pulse",
     "caption": "Normal copy-paste fails on scanned images. OCR lets your automation read printed pages directly.",
@@ -72,6 +77,7 @@
   {
     "id": "S09_monday_report_sleep",
     "title": "Generate Monday's Report While You Sleep",
+    "format": "speedrun_steps",
     "theme": "cyber_teal",
     "music_mood": "corporate_warm",
     "caption": "Unattended robots + Orchestrator triggers let your reports run at 6 AM automatically.",
@@ -86,6 +92,7 @@
   {
     "id": "S10_web_scraping_fast",
     "title": "Grab 500 Product Prices Without Clicking Once",
+    "format": "countdown_list",
     "theme": "solar_amber",
     "music_mood": "upbeat_synth",
     "caption": "Stop copying web tables row by row. Extract structured data directly into Excel in seconds.",

@@ -76,11 +76,15 @@ def pick_next_short_spec(
     history = _load_history(history_path)
     used_ids = {str(h.get("id")) for h in history}
     last_theme = str(history[-1].get("theme") or "") if history else ""
+    last_format = str(history[-1].get("format") or "") if history else ""
 
     unused = [s for s in specs if s["id"] not in used_ids]
     pool = unused if unused else specs
 
-    # Prefer a different theme than the immediately preceding Short for variety
+    # Prefer BOTH a different theme AND different video format than the previous Short
+    both_diff = [s for s in pool if str(s.get("theme") or "") != last_theme and str(s.get("format") or "") != last_format]
+    if both_diff:
+        return both_diff[0]
     varied = [s for s in pool if str(s.get("theme") or "") != last_theme]
     return (varied or pool)[0]
 
@@ -106,6 +110,7 @@ def run_autopilot(
         history.append({
             "id": spec["id"],
             "title": spec["title"],
+            "format": spec.get("format", "countdown_list"),
             "theme": spec.get("theme", ""),
             "rendered_at": datetime.now(timezone.utc).isoformat(),
             "output_path": meta["output_path"],

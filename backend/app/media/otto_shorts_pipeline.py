@@ -25,7 +25,14 @@ from backend.app.media.tts_engine import TTSEngine, apply_vocal_warmth_master
 from backend.app.media.video_qa import VideoQAService
 
 SHORTS_RENDERER_MJS = Path(__file__).resolve().parent / "otto_shorts_renderer.mjs"
-SHORTS_EXPORT_DIR = BASE_DIR / "YT_VIDS" / "SHORTS"
+SHORTS_EXPORT_DIR = BASE_DIR / "REELS"
+
+
+def _safe_title_filename(title: str, fallback: str) -> str:
+    # Keep catchy readable title for direct upload, stripping only unsafe filesystem chars
+    s = re.sub(r'[\\/:*?"<>|—–]+', " - ", (title or "").strip())
+    s = re.sub(r"\s+", " ", s).strip(" ._-")
+    return (s[:110] or fallback)
 
 DEFAULT_SHORT_VOICE = "en-IN-NeerjaExpressiveNeural"
 DEFAULT_SHORT_RATE = "+22%"
@@ -189,6 +196,7 @@ def render_otto_short(short_spec: Dict[str, Any], out_dir: Path | None = None) -
         "ffmpegBin": FFMPEG_PATH,
         "outputVideoPath": str(silent),
         "theme": short_spec.get("theme", "electric_orange"),
+        "format": short_spec.get("format", "countdown_list"),
         "handle": short_spec.get("handle", "@UiPathCommunityAJIET"),
         "beats": timed_beats,
         "totalDur": total_dur,
@@ -197,7 +205,8 @@ def render_otto_short(short_spec: Dict[str, Any], out_dir: Path | None = None) -
     }), encoding="utf-8")
     subprocess.run([shutil.which("node") or "node", str(SHORTS_RENDERER_MJS), str(cfg)], check=True)
 
-    out_mp4 = export_dir / f"{sid}.mp4"
+    file_stem = _safe_title_filename(short_spec.get("title", sid), sid)
+    out_mp4 = export_dir / f"{file_stem}.mp4"
     ass_esc = str(ass_p.resolve()).replace(":", "\\:")
     subprocess.run(
         [FFMPEG_PATH, "-y", "-i", str(silent), "-i", str(mm),
@@ -217,6 +226,7 @@ def render_otto_short(short_spec: Dict[str, Any], out_dir: Path | None = None) -
     meta = {
         "id": sid,
         "title": short_spec.get("title", sid),
+        "format": short_spec.get("format", "countdown_list"),
         "theme": short_spec.get("theme", "electric_orange"),
         "duration_sec": total_dur,
         "size_mb": round(out_mp4.stat().st_size / 1048576, 2),
@@ -229,5 +239,10 @@ def render_otto_short(short_spec: Dict[str, Any], out_dir: Path | None = None) -
         "elapsed_sec": round(time.monotonic() - t0, 2),
         "output_path": str(out_mp4),
     }
-    (export_dir / f"{sid}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    (export_dir / f"{file_stem}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    tags = " ".join(meta["hashtags"])
+    (export_dir / f"{file_stem}.txt").write_text(
+        f"TITLE:\n{meta['title']}\n\nCAPTION:\n{meta['caption']}\n\nHASHTAGS:\n{tags}\n",
+        encoding="utf-8",
+    )
     return meta
