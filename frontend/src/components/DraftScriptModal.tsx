@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText, Upload, X, Sparkles, CheckCircle2, Palette, Music2,
-  ArrowRight, ArrowLeft, Loader2, Play, Eye, AlertCircle,
+  ArrowRight, ArrowLeft, Loader2, Play, Eye, AlertCircle, Download, Bell,
 } from 'lucide-react';
 
 interface MediaOption {
@@ -28,6 +28,12 @@ interface ProgressState {
   message: string;
   status: 'idle' | 'running' | 'completed' | 'failed' | 'awaiting_approval';
   master_16x9?: string;
+  download_url?: string;
+  download_filename?: string;
+  size_mb?: number;
+  vibe_label?: string;
+  queue_position?: number;
+  max_parallel?: number;
   error?: string;
 }
 
@@ -124,12 +130,15 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
   const [topic, setTopic] = useState('');
   const [draftText, setDraftText] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [voice, setVoice] = useState('en-US-AndrewMultilingualNeural');
+  const [voice, setVoice] = useState('en-IN-NeerjaExpressiveNeural');
   const [selectedVibe, setSelectedVibe] = useState('obsidian_tech');
   const [previewModalVibe, setPreviewModalVibe] = useState<VibePreset | null>(null);
   const [targetMinutes, setTargetMinutes] = useState(5.0);
-  const [bodyOnly, setBodyOnly] = useState(true);
+  const [attachOttoBumpers, setAttachOttoBumpers] = useState(true);
+  const [autoDownload, setAutoDownload] = useState(true);
   const [runResearch, setRunResearch] = useState(true);
+  const [downloadTriggered, setDownloadTriggered] = useState(false);
+  const downloadedPidRef = useRef<string | null>(null);
   const [voices, setVoices] = useState<MediaOption[]>([]);
   const [vibes, setVibes] = useState<VibePreset[]>(FALLBACK_VIBES);
   const [busy, setBusy] = useState(false);
@@ -202,7 +211,7 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
       form.append('target_duration_minutes', String(targetMinutes));
       form.append('voice', voice);
       form.append('visual_style', selectedVibe);
-      form.append('body_only', String(bodyOnly));
+      form.append('body_only', String(!attachOttoBumpers));
       form.append('run_research', String(runResearch));
       form.append('file', file);
       res = await fetch('/api/projects/from-draft/upload', { method: 'POST', body: form });
@@ -217,7 +226,7 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
           target_duration_minutes: targetMinutes,
           voice,
           visual_style: selectedVibe,
-          body_only: bodyOnly,
+          body_only: !attachOttoBumpers,
           run_research: runResearch,
         }),
       });
@@ -226,6 +235,38 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
     if (!res.ok) throw new Error(body.detail || 'Failed to create project from draft script.');
     window.dispatchEvent(new CustomEvent('autonomia_refresh_data'));
     return body.project_id;
+  };
+
+  const triggerBrowserDownload = (url: string, filename: string) => {
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || 'autonomia_video.mp4';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setDownloadTriggered(true);
+    } catch {
+      // mobile browsers may require a manual tap on the Download button
+    }
+  };
+
+  const notifyReady = (pid: string, p: ProgressState) => {
+    const dlUrl = p.download_url || `/api/projects/${pid}/download`;
+    const fname = p.download_filename || `${pid}.mp4`;
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification('AUTONOMIA — Video Ready!', {
+          body: `${fname}${p.size_mb ? ` (${p.size_mb} MB)` : ''} is ready to download.`,
+        });
+      } catch {
+        // ignore notification errors on unsupported mobile contexts
+      }
+    }
+    if (autoDownload && downloadedPidRef.current !== pid) {
+      downloadedPidRef.current = pid;
+      triggerBrowserDownload(dlUrl, fname);
+    }
   };
 
   const startPolling = (pid: string) => {
@@ -242,6 +283,7 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
             pollRef.current = null;
           }
           setBusy(false);
+          if (p.status === 'completed') notifyReady(pid, p);
           window.dispatchEvent(new CustomEvent('autonomia_refresh_data'));
         }
       } catch {
@@ -249,18 +291,25 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
       }
     };
     poll();
-    pollRef.current = window.setInterval(poll, 1200);
+    pollRef.current = window.setInterval(poll, 1500);
   };
 
-  const handleGenerateNow = async () => {
+  const handleGenerateNow = async (useAutoVibe = false) => {
+    if (useAutoVibe && !validateStep1()) return;
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
     setError(null);
+    setDownloadTriggered(false);
     setBusy(true);
     setStep(3);
     setProgress({
       project_id: '',
       percent: 1,
       stage: 'queued',
-      message: 'Saving script, running research & preparing vibe assets...',
+      message: useAutoVibe
+        ? 'Saving script, picking a balanced Light/Dark vibe & starting server render...'
+        : 'Saving script, running research & preparing vibe assets...',
       status: 'running',
     });
     try {
@@ -268,18 +317,22 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
       setCreatedProjectId(pid);
       setProgress({
         project_id: pid,
-        percent: 5,
+        percent: 4,
         stage: 'queued',
-        message: `Launching render with "${activeVibe.label}" vibe & ${voice}...`,
+        message: useAutoVibe
+          ? `Launching auto-vibe render with ${voice} (max 2 parallel jobs on server)...`
+          : `Launching render with "${activeVibe.label}" vibe & ${voice}...`,
         status: 'running',
       });
       const rr = await fetch(`/api/projects/${pid}/start-render`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          visual_style: selectedVibe,
+          visual_style: useAutoVibe ? '' : selectedVibe,
+          auto_vibe: useAutoVibe,
           voice,
-          body_only: bodyOnly,
+          body_only: !attachOttoBumpers,
+          attach_otto_bumpers: attachOttoBumpers,
           render_reel: false,
         }),
       });
@@ -487,8 +540,15 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
                 </label>
                 <div className="flex flex-col gap-2 p-2.5 bg-slate-900/70 border border-slate-800 rounded-lg">
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" checked={bodyOnly} onChange={(e) => setBodyOnly(e.target.checked)} className="accent-sky-400" />
-                    <span className="text-slate-200 font-semibold">Body-only (no forced branding/intro/outro)</span>
+                    <input type="checkbox" checked={attachOttoBumpers} onChange={(e) => setAttachOttoBumpers(e.target.checked)} className="accent-sky-400" />
+                    <span className="text-slate-200 font-semibold">Attach 10s Otto intro &amp; outro bumpers</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={autoDownload} onChange={(e) => setAutoDownload(e.target.checked)} className="accent-emerald-400" />
+                    <span className="text-slate-200 font-semibold flex items-center gap-1.5">
+                      <Bell className="w-3 h-3 text-emerald-400" />
+                      Auto-download MP4 &amp; notify when ready
+                    </span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" checked={runResearch} onChange={(e) => setRunResearch(e.target.checked)} className="accent-sky-400" />
@@ -641,17 +701,34 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
 
                 {progress.status === 'completed' && createdProjectId && (
                   <div className="pt-3 flex items-center justify-between flex-wrap gap-3 border-t border-slate-800">
-                    <span className="text-emerald-300 font-semibold">
-                      Your video ({activeVibe.label} vibe) is ready to inspect!
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onCreated(createdProjectId)}
-                      className="flex items-center gap-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>Open Project &amp; Preview Video</span>
-                    </button>
+                    <div className="space-y-0.5">
+                      <span className="text-emerald-300 font-semibold block">
+                        Your video ({progress.vibe_label || activeVibe.label} vibe{progress.size_mb ? ` · ${progress.size_mb} MB` : ''}) is ready!
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {downloadTriggered
+                          ? 'Auto-download triggered — use the button below if your browser paused it.'
+                          : 'Tap Download MP4 to save the full 1080p video to your device.'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={progress.download_url || `/api/projects/${createdProjectId}/download`}
+                        download={progress.download_filename || `${createdProjectId}.mp4`}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#fa4616] hover:bg-orange-500 text-white font-bold text-xs"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download MP4</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => onCreated(createdProjectId)}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        <span>Open Project</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -678,10 +755,19 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
                   onClick={() => {
                     if (validateStep1()) setStep(2);
                   }}
-                  className="flex items-center gap-1.5 px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-bold"
+                  className="flex items-center gap-1.5 px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold"
                 >
-                  <span>Next: Choose Vibe</span>
+                  <span>Pick Vibe</span>
                   <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGenerateNow(true)}
+                  disabled={busy}
+                  className="flex items-center gap-1.5 px-4 py-1.5 bg-[#fa4616] hover:bg-orange-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>One-Click Auto-Generate</span>
                 </button>
               </>
             )}
@@ -707,7 +793,7 @@ export const DraftScriptModal: React.FC<Props> = ({ onClose, onCreated }) => {
                 </button>
                 <button
                   type="button"
-                  onClick={handleGenerateNow}
+                  onClick={() => handleGenerateNow(false)}
                   disabled={busy}
                   className="flex items-center gap-1.5 px-4 py-1.5 bg-[#fa4616] hover:bg-orange-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold"
                 >

@@ -122,7 +122,7 @@ async def websocket_endpoint(websocket: WebSocket):
 class CEOCommandRequest(BaseModel):
     command: str
     target_duration_minutes: float = 7.5
-    voice: str = "en-US-ChristopherNeural"
+    voice: str = "en-IN-NeerjaExpressiveNeural"
     visual_style: str = "autonomia_dark"
     require_preproduction_approval: bool = False
 
@@ -147,7 +147,7 @@ class DraftProjectRequest(BaseModel):
     draft_text: str = ""
     script: Dict[str, Any] = None
     target_duration_minutes: float = 7.5
-    voice: str = "en-US-ChristopherNeural"
+    voice: str = "en-IN-NeerjaExpressiveNeural"
     visual_style: str = "educational_documentary"
     body_only: bool = True
     run_research: bool = True
@@ -179,7 +179,7 @@ async def create_project_from_draft_upload(
     title: str = Form(""),
     topic: str = Form(""),
     target_duration_minutes: float = Form(7.5),
-    voice: str = Form("en-US-ChristopherNeural"),
+    voice: str = Form("en-IN-NeerjaExpressiveNeural"),
     visual_style: str = Form("educational_documentary"),
     body_only: bool = Form(True),
     run_research: bool = Form(True),
@@ -515,64 +515,98 @@ async def get_project_render_progress(project_id: str):
     return read_project_progress(project_id)
 
 
+@app.get("/api/media/queue-status")
+async def get_render_queue_status():
+    """Returns live server-side parallel render queue snapshot (max 2 concurrent)."""
+    from backend.app.media.web_production_pipeline import get_queue_snapshot
+    return get_queue_snapshot()
+
+
+@app.get("/api/projects/{project_id}/download")
+async def download_project_master(project_id: str):
+    """Serves the finished 1080p MP4 as an attachment download."""
+    from fastapi.responses import FileResponse
+    import re as _re
+
+    master = PROJECTS_DIR / project_id / "master_16x9.mp4"
+    if not master.exists():
+        raise HTTPException(status_code=404, detail="Rendered video not found yet.")
+    plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id) or {}
+    raw_name = _re.sub(r"[^A-Za-z0-9._ -]+", "", str(plan.get("title") or project_id)).strip()
+    fname = (_re.sub(r"\s+", "_", raw_name)[:60] or project_id) + ".mp4"
+    return FileResponse(path=str(master), media_type="video/mp4", filename=fname)
+
+
 class StartRenderRequest(BaseModel):
     visual_style: str = ""
+    auto_vibe: bool = False
     voice: str = ""
-    body_only: bool = True
+    body_only: bool = False
+    attach_otto_bumpers: bool = True
     render_reel: bool = False
 
 
 @app.post("/api/projects/{project_id}/start-render")
 async def start_project_render_with_progress(project_id: str, payload: StartRenderRequest):
     """
-    Launches the full video render in the background and streams real 0-100% progress
-    to `GET /api/projects/{project_id}/progress` (persisted in `progress.json`).
+    Launches the full EP7-EP12 parity web render pipeline (dead-center layout,
+    dynamic waving Otto cameos, Ken Burns AI environment scenes, -16 LUFS audio,
+    constant 10s Otto intro/outro bumpers, max-2 parallel queue) and streams real
+    0-100% progress to `GET /api/projects/{project_id}/progress`.
     """
     from backend.app.media.vibe_presets import get_vibe_preset, write_project_progress
-    from backend.app.media.video_renderer import VideoRenderer
+    from backend.app.media.web_production_pipeline import (
+        DEFAULT_SERIES_VOICE,
+        pick_balanced_vibe,
+        run_web_production_job,
+    )
 
     plan = GLOBAL_ORCHESTRATOR.load_production_plan(project_id)
     if not plan:
         raise HTTPException(status_code=404, detail="Production plan not found.")
 
-    vibe_id = (payload.visual_style or plan.get("visual_style") or "obsidian_tech").strip()
-    vibe = get_vibe_preset(vibe_id)
-    voice = (payload.voice or plan.get("voice") or "en-IN-NeerjaExpressiveNeural").strip()
+    if payload.auto_vibe or not (payload.visual_style or "").strip():
+        vibe = pick_balanced_vibe(project_id)
+    else:
+        vibe = get_vibe_preset(payload.visual_style)
+    voice = (payload.voice or plan.get("voice") or DEFAULT_SERIES_VOICE).strip()
+    attach_bumpers = bool(payload.attach_otto_bumpers) and not bool(payload.body_only)
 
     plan["visual_style"] = vibe["id"]
     plan["vibe"] = vibe
     plan["voice"] = voice
-    plan["body_only"] = bool(payload.body_only)
+    plan["body_only"] = not attach_bumpers
     GLOBAL_ORCHESTRATOR.save_production_plan(project_id, plan)
 
-    write_project_progress(project_id, 3.0, "queued", f"Starting render with '{vibe['label']}' vibe & {voice}...", status="running")
+    write_project_progress(
+        project_id, 3.0, "queued",
+        f"Starting render with '{vibe['label']}' vibe & {voice}...",
+        status="running",
+        extra={"vibe": vibe["id"], "vibe_label": vibe["label"]},
+    )
 
-    async def _bg_render():
-        try:
-            project_dir = PROJECTS_DIR / project_id
-            project_dir.mkdir(parents=True, exist_ok=True)
-            write_project_progress(project_id, 7.0, "storyboard", f"Preparing {len((plan.get('script') or {}).get('scenes') or [])} scenes & visual beats...", status="running")
-            renderer = VideoRenderer(voice=voice, visual_style=vibe["id"], allow_tts_fallback=False)
-            await renderer.render_project_video(
-                project_id=project_id,
-                script_data=plan.get("script") or {},
-                output_dir=project_dir,
-                voice=voice,
-                visual_style=vibe["id"],
-                storyboard=plan.get("storyboard"),
-                research=plan.get("research"),
-                factual_verification=plan.get("factual_verification"),
-                render_reel=bool(payload.render_reel),
-                body_only=bool(payload.body_only),
-            )
-            await manager.broadcast_event("project_updated", {"project_id": project_id, "status": "completed"})
-        except Exception as exc:
-            write_project_progress(
-                project_id, 0.0, "failed", f"Render failed: {exc}", status="failed", extra={"error": str(exc)}
-            )
+    async def _on_complete(pid: str):
+        await manager.broadcast_event("project_updated", {"project_id": pid, "status": "completed", "download_url": f"/api/projects/{pid}/download"})
 
-    asyncio.create_task(_bg_render())
-    return {"project_id": project_id, "status": "running", "vibe": vibe["id"], "voice": voice}
+    asyncio.create_task(
+        run_web_production_job(
+            project_id=project_id,
+            title=str(plan.get("title") or project_id),
+            script_data=plan.get("script") or {},
+            vibe_id=vibe["id"],
+            voice=voice,
+            attach_bumpers=attach_bumpers,
+            on_complete=_on_complete,
+        )
+    )
+    return {
+        "project_id": project_id,
+        "status": "running",
+        "vibe": vibe["id"],
+        "vibe_label": vibe["label"],
+        "voice": voice,
+        "attach_otto_bumpers": attach_bumpers,
+    }
 
 
 @app.get("/api/media/voices")
