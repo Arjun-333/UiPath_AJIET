@@ -4,16 +4,203 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * AUTONOMIA Universal Cinematic Storytelling Reel Engine (9:16 • 1080x1920 • Native 30 fps)
- * - Consistent Character Bible rendering (exact same face/hair/outfit/accessory whenever a name reappears!)
- * - TRUE WAV RMS audio-amplitude lip-sync per frame (mouth opens on spoken syllables, closes on pauses)
- * - Real Pixar-style 9:16 environments with Ken Burns camera motion, rain/bokeh/coins/panic overlays
- * - Rich story prop cards: hook | ledger_error | alert_row | auto_fix | counter_win | checklist_save | cliffhanger | moral
+ * AUTONOMIA Universal 2D Cartoon Storytelling Reel Engine (9:16 • 1080x1920 • Native 30 fps)
+ * - 100% cohesive flat/cel-shaded 2D cartoon environments matching our 2D cartoon characters (NO AI photo mismatch!)
+ * - 7 rich cartoon worlds with swaying trees, roads, drifting clouds, warm lights, rain/leaves/steam:
+ *     cartoon_street_dusk | cartoon_shop_morning | cartoon_chai_stall | cartoon_bakery_street
+ *     cartoon_dorm_night  | cartoon_print_shop   | cartoon_tech_sunrise
+ * - Consistent Character Bible (exact same face, hair, glasses/turban, outfit every time a name reappears)
+ * - Otto is OPTIONAL (showOtto: true/false per Reel or per scene — never forced everywhere!)
+ * - TRUE WAV RMS audio-amplitude lip-sync per frame + blinking, eyebrows & arm acting
  */
 
-function dataUrl(p) {
-  if (!p || !fs.existsSync(p)) return '';
-  return `data:image/jpeg;base64,${fs.readFileSync(p).toString('base64')}`;
+function cartoonWorldSvg(world) {
+  const sky = {
+    cartoon_street_dusk:   ['#312e81', '#7e22ce', '#f97316'],
+    cartoon_shop_morning:  ['#38bdf8', '#bae6fd', '#fef3c7'],
+    cartoon_chai_stall:    ['#1e1b4b', '#9a3412', '#fb923c'],
+    cartoon_bakery_street: ['#60a5fa', '#dbeafe', '#fff7ed'],
+    cartoon_dorm_night:    ['#0f172a', '#1e293b', '#334155'],
+    cartoon_print_shop:    ['#fef3c7', '#fde68a', '#fed7aa'],
+    cartoon_tech_sunrise:  ['#0ea5e9', '#fdba74', '#fef08a'],
+  }[world] || ['#312e81', '#7e22ce', '#f97316'];
+
+  const isIndoor = world === 'cartoon_dorm_night' || world === 'cartoon_print_shop' || world === 'cartoon_tech_sunrise';
+  const isNight = world === 'cartoon_dorm_night' || world === 'cartoon_street_dusk' || world === 'cartoon_chai_stall';
+
+  const clouds = !isIndoor ? `
+    <g id="wClouds" opacity="${isNight ? '0.45' : '0.88'}">
+      <g transform="translate(140,260)"><ellipse cx="0" cy="0" rx="88" ry="34" fill="#fff"/><ellipse cx="-42" cy="-14" rx="44" ry="28" fill="#fff"/><ellipse cx="38" cy="-12" rx="48" ry="30" fill="#fff"/></g>
+      <g transform="translate(820,380)"><ellipse cx="0" cy="0" rx="96" ry="36" fill="#fff"/><ellipse cx="-46" cy="-16" rx="46" ry="28" fill="#fff"/><ellipse cx="42" cy="-10" rx="42" ry="26" fill="#fff"/></g>
+    </g>` : '';
+
+  const celestial = world === 'cartoon_dorm_night'
+    ? `<circle cx="790" cy="520" r="68" fill="#fef08a"/><circle cx="818" cy="502" r="56" fill="#1e293b"/>`
+    : (world === 'cartoon_shop_morning' || world === 'cartoon_bakery_street' || world === 'cartoon_tech_sunrise'
+      ? `<circle cx="240" cy="540" r="110" fill="#fde047" opacity="0.45"/><circle cx="240" cy="540" r="74" fill="#fef08a"/>`
+      : `<circle cx="540" cy="640" r="120" fill="#fb923c" opacity="0.45"/><circle cx="540" cy="640" r="76" fill="#fed7aa"/>`);
+
+  const trees = `
+    <g id="wTreeL">
+      <rect x="38" y="880" width="44" height="390" rx="14" fill="#78350f"/>
+      <circle cx="62" cy="830" r="128" fill="#15803d"/>
+      <circle cx="145" cy="870" r="96" fill="#16a34a"/>
+      <circle cx="-10" cy="880" r="92" fill="#14532d"/>
+      <circle cx="85" cy="790" r="72" fill="#22c55e" opacity="0.65"/>
+    </g>
+    <g id="wTreeR">
+      <rect x="980" y="880" width="44" height="390" rx="14" fill="#78350f"/>
+      <circle cx="1002" cy="825" r="130" fill="#15803d"/>
+      <circle cx="910" cy="875" r="92" fill="#16a34a"/>
+      <circle cx="1070" cy="875" r="90" fill="#14532d"/>
+      <circle cx="975" cy="785" r="68" fill="#22c55e" opacity="0.65"/>
+    </g>`;
+
+  const road = `
+    <rect x="0" y="1240" width="1080" height="680" fill="${isNight ? '#1e293b' : '#475569'}"/>
+    <rect x="0" y="1220" width="1080" height="34" fill="${isNight ? '#334155' : '#94a3b8'}"/>
+    <rect x="0" y="1475" width="1080" height="16" fill="#fde047" opacity="0.65"/>
+    <path d="M0 1580 H1080" stroke="rgba(255,255,255,0.12)" stroke-width="6" stroke-dasharray="48 40"/>`;
+
+  const stringLights = `
+    <path d="M-20 680 Q270 760 540 690 Q810 760 1100 680" fill="none" stroke="#1e293b" stroke-width="5"/>
+    ${[60,180,300,420,540,660,780,900,1020].map((x, i) => {
+      const y = i % 2 === 0 ? 706 : 728;
+      return `<circle cx="${x}" cy="${y}" r="18" fill="#fef08a" opacity="0.38"/><circle cx="${x}" cy="${y}" r="9" fill="#fef08a"/>`;
+    }).join('')}`;
+
+  let mid = '';
+  if (world === 'cartoon_street_dusk' || world === 'cartoon_shop_morning') {
+    const awningA = world === 'cartoon_street_dusk' ? '#ea580c' : '#0284c7';
+    const awningB = '#fef3c7';
+    mid = `
+      <!-- Cartoon distant buildings -->
+      <rect x="110" y="720" width="230" height="510" rx="14" fill="${isNight ? '#4c1d95' : '#fed7aa'}"/>
+      <rect x="150" y="800" width="60" height="80" rx="8" fill="#fef08a" opacity="0.8"/>
+      <rect x="240" y="800" width="60" height="80" rx="8" fill="#fef08a" opacity="0.8"/>
+      <!-- Cozy Laddoo Stall -->
+      <g transform="translate(560,790)">
+        <rect x="0" y="130" width="380" height="310" rx="12" fill="#92400e" stroke="#451a03" stroke-width="6"/>
+        <rect x="24" y="158" width="332" height="145" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="4"/>
+        <!-- Trays of golden cartoon laddoos! -->
+        ${[80,180,280].map(cx => `
+          <rect x="${cx-44}" y="276" width="88" height="14" rx="6" fill="#d97706"/>
+          <circle cx="${cx-20}" cy="264" r="14" fill="#f59e0b" stroke="#b45309" stroke-width="2.5"/>
+          <circle cx="${cx}" cy="264" r="14" fill="#fbbf24" stroke="#b45309" stroke-width="2.5"/>
+          <circle cx="${cx+20}" cy="264" r="14" fill="#f59e0b" stroke="#b45309" stroke-width="2.5"/>
+          <circle cx="${cx-10}" cy="244" r="13" fill="#fbbf24" stroke="#b45309" stroke-width="2.5"/>
+          <circle cx="${cx+10}" cy="244" r="13" fill="#f59e0b" stroke="#b45309" stroke-width="2.5"/>
+          <circle cx="${cx}" cy="226" r="12" fill="#fde047" stroke="#b45309" stroke-width="2.5"/>
+        `).join('')}
+        <!-- Striped awning -->
+        ${Array.from({length: 8}, (_, i) => `<rect x="${-18 + i*52}" y="70" width="52" height="68" rx="14" fill="${i%2===0?awningA:awningB}" stroke="#451a03" stroke-width="3"/>`).join('')}
+      </g>
+      ${trees}${road}${stringLights}`;
+  } else if (world === 'cartoon_chai_stall') {
+    mid = `
+      <rect x="90" y="760" width="220" height="470" rx="12" fill="#312e81"/>
+      <rect x="130" y="830" width="58" height="72" rx="8" fill="#fb923c" opacity="0.75"/>
+      <rect x="215" y="830" width="58" height="72" rx="8" fill="#fb923c" opacity="0.75"/>
+      <!-- Cartoon Chai Stall -->
+      <g transform="translate(540,810)">
+        <rect x="0" y="130" width="390" height="290" rx="12" fill="#7c2d12" stroke="#431407" stroke-width="6"/>
+        <rect x="26" y="156" width="338" height="120" rx="10" fill="#ffedd5" stroke="#9a3412" stroke-width="4"/>
+        <!-- Steaming brass kettle -->
+        <ellipse cx="120" cy="240" rx="38" ry="32" fill="#f59e0b" stroke="#92400e" stroke-width="4"/>
+        <path d="M158 232 Q196 226 198 206" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/>
+        <path d="M120 198 Q106 168 122 146" fill="none" stroke="#fff" stroke-width="5" opacity="0.72" stroke-linecap="round"/>
+        <path d="M142 194 Q158 164 142 142" fill="none" stroke="#fff" stroke-width="5" opacity="0.58" stroke-linecap="round"/>
+        <!-- Cutting chai glasses -->
+        ${[220,262,304].map(gx => `<polygon points="${gx-12},228 ${gx+12},228 ${gx+8},268 ${gx-8},268" fill="#fef3c7" stroke="#92400e" stroke-width="3"/><rect x="${gx-9}" y="242" width="18" height="22" fill="#b45309" opacity="0.85"/>`).join('')}
+        ${Array.from({length: 8}, (_, i) => `<rect x="${-16 + i*52}" y="70" width="52" height="68" rx="14" fill="${i%2===0?'#b45309':'#fef3c7'}" stroke="#431407" stroke-width="3"/>`).join('')}
+      </g>
+      ${trees}${road}${stringLights}`;
+  } else if (world === 'cartoon_bakery_street') {
+    mid = `
+      <rect x="80" y="690" width="250" height="540" rx="16" fill="#fecdd3"/>
+      <rect x="120" y="770" width="70" height="90" rx="12" fill="#e0f2fe" stroke="#be123c" stroke-width="4"/>
+      <rect x="216" y="770" width="70" height="90" rx="12" fill="#e0f2fe" stroke="#be123c" stroke-width="4"/>
+      <!-- Charming Bakery Display -->
+      <g transform="translate(520,760)">
+        <rect x="0" y="130" width="420" height="340" rx="18" fill="#fff1f2" stroke="#be123c" stroke-width="6"/>
+        <rect x="28" y="170" width="364" height="170" rx="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="4"/>
+        <!-- Cartoon Cakes -->
+        ${[105,210,315].map((cx, idx) => `
+          <rect x="${cx-40}" y="286" width="80" height="44" rx="10" fill="${idx===0?'#f472b6':idx===1?'#fbbf24':'#a78bfa'}" stroke="#1e293b" stroke-width="3"/>
+          <rect x="${cx-32}" y="264" width="64" height="26" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
+          <circle cx="${cx}" cy="254" r="9" fill="#ef4444"/>
+        `).join('')}
+        ${Array.from({length: 8}, (_, i) => `<rect x="${-14 + i*56}" y="72" width="56" height="68" rx="14" fill="${i%2===0?'#e11d48':'#fff1f2'}" stroke="#881337" stroke-width="3"/>`).join('')}
+      </g>
+      ${trees}${road}`;
+  } else if (world === 'cartoon_dorm_night') {
+    mid = `
+      <!-- Cozy study room wall -->
+      <rect x="0" y="0" width="1080" height="1290" fill="#1e293b"/>
+      <!-- Tall rainy campus window -->
+      <rect x="440" y="420" width="520" height="580" rx="26" fill="#0f172a" stroke="#475569" stroke-width="16"/>
+      ${celestial}
+      <circle cx="560" cy="600" r="3" fill="#fff"/><circle cx="630" cy="540" r="2.5" fill="#fff"/><circle cx="880" cy="660" r="3" fill="#fff"/>
+      <!-- Trees outside window -->
+      <circle cx="540" cy="940" r="96" fill="#064e3b"/><circle cx="860" cy="950" r="108" fill="#065f46"/>
+      <line x1="700" y1="420" x2="700" y2="1000" stroke="#475569" stroke-width="14"/>
+      <line x1="440" y1="710" x2="960" y2="710" stroke="#475569" stroke-width="14"/>
+      <!-- Bookshelf left -->
+      <rect x="64" y="610" width="260" height="340" rx="14" fill="#334155" stroke="#0f172a" stroke-width="6"/>
+      ${[670,770,870].map(by => `<rect x="82" y="${by}" width="224" height="12" fill="#0f172a"/>`).join('')}
+      ${[96,126,158,200,234].map((bx, i) => `<rect x="${bx}" y="618" width="22" height="52" rx="4" fill="${['#38bdf8','#fb923c','#34d399','#a78bfa','#fbbf24'][i]}"/>`).join('')}
+      <!-- Wooden study desk -->
+      <rect x="0" y="1220" width="1080" height="700" fill="#451a03"/>
+      <rect x="0" y="1200" width="1080" height="36" fill="#78350f"/>
+      <!-- Glowing laptop & warm lamp -->
+      <rect x="130" y="1020" width="320" height="184" rx="16" fill="#0f172a" stroke="#64748b" stroke-width="8"/>
+      <rect x="148" y="1038" width="284" height="148" rx="8" fill="#38bdf8" opacity="0.28"/>
+      <rect x="810" y="1100" width="84" height="98" rx="16" fill="#f59e0b" stroke="#78350f" stroke-width="5"/>`;
+  } else if (world === 'cartoon_print_shop') {
+    mid = `
+      <rect x="0" y="0" width="1080" height="1260" fill="#fff7ed"/>
+      <!-- Glass door showing green trees -->
+      <rect x="650" y="540" width="330" height="690" rx="22" fill="#bae6fd" stroke="#78350f" stroke-width="14"/>
+      <circle cx="770" cy="860" r="110" fill="#16a34a"/><circle cx="910" cy="910" r="95" fill="#15803d"/>
+      <!-- Colorful paper shelves -->
+      <rect x="70" y="560" width="490" height="440" rx="18" fill="#fef3c7" stroke="#92400e" stroke-width="8"/>
+      ${[660,770,880].map((sy, ri) => `<rect x="92" y="${sy}" width="446" height="14" fill="#92400e"/>${[110,210,310,410].map((px, ci) => `<rect x="${px}" y="${sy-54}" width="76" height="54" rx="6" fill="${['#38bdf8','#fb923c','#34d399','#c084fc'][(ri+ci)%4]}" stroke="#1e293b" stroke-width="3"/>`).join('')}`).join('')}
+      <!-- Print counter + cartoon printer -->
+      <rect x="0" y="1220" width="1080" height="700" fill="#92400e"/>
+      <rect x="0" y="1196" width="1080" height="36" fill="#d97706"/>
+      <rect x="330" y="1020" width="340" height="176" rx="20" fill="#e2e8f0" stroke="#334155" stroke-width="8"/>
+      <rect x="380" y="1062" width="240" height="24" rx="8" fill="#334155"/>
+      <rect x="405" y="1120" width="190" height="60" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="3"/>`;
+  } else {
+    // cartoon_tech_sunrise
+    mid = `
+      <rect x="0" y="0" width="1080" height="1280" fill="#0f172a"/>
+      <rect x="90" y="390" width="900" height="720" rx="28" fill="url(#skyG)" stroke="#334155" stroke-width="18"/>
+      ${celestial}
+      <!-- Cartoon sunrise skyline -->
+      <rect x="160" y="810" width="120" height="295" rx="10" fill="#1e293b" opacity="0.72"/>
+      <rect x="300" y="710" width="140" height="395" rx="10" fill="#334155" opacity="0.72"/>
+      <rect x="640" y="760" width="150" height="345" rx="10" fill="#1e293b" opacity="0.72"/>
+      <rect x="810" y="680" width="130" height="425" rx="10" fill="#334155" opacity="0.72"/>
+      <rect x="0" y="1230" width="1080" height="690" fill="#1e293b"/>
+      <rect x="0" y="1210" width="1080" height="28" fill="#38bdf8" opacity="0.55"/>
+      <!-- Sleek cartoon monitor desk -->
+      <rect x="520" y="990" width="380" height="216" rx="18" fill="#020617" stroke="#38bdf8" stroke-width="8"/>`;
+  }
+
+  return `<svg viewBox="0 0 1080 1920" width="1080" height="1920" style="width:100%;height:100%;display:block;">
+    <defs>
+      <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${sky[0]}"/>
+        <stop offset="56%" stop-color="${sky[1]}"/>
+        <stop offset="100%" stop-color="${sky[2]}"/>
+      </linearGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#skyG)"/>
+    ${!isIndoor ? celestial : ''}
+    ${clouds}
+    ${mid}
+  </svg>`;
 }
 
 function charSvg(c, prefix) {
@@ -24,42 +211,47 @@ function charSvg(c, prefix) {
   const acc = c.outfit_accent || '#f8fafc';
   const accessory = c.accessory || '';
 
+  // Distinct visible shoulder-length cartoon hair for female characters!
   const hairBack = isF
-    ? `<ellipse cx="0" cy="4" rx="62" ry="64" fill="${hair}"/>`
+    ? `<path d="M-64 -26 C-72 40,-68 98,-46 112 L46 112 C68 98,72 40,64 -26 C56 -68,-56 -68,-64 -26 Z" fill="${hair}" stroke="#0f172a" stroke-width="3"/>`
     : '';
   const headTop = accessory === 'turban_mustache'
-    ? `<path d="M-62 -24 C-62 -76,62 -76,62 -24 C62 -6,42 -12,0 -18 C-42 -12,-62 -6,-62 -24 Z" fill="${acc}"/><path d="M-50 -40 Q0 -56 50 -40" fill="none" stroke="#fed7aa" stroke-width="5" stroke-linecap="round" opacity="0.72"/>`
+    ? `<path d="M-62 -24 C-62 -76,62 -76,62 -24 C62 -6,42 -12,0 -18 C-42 -12,-62 -6,-62 -24 Z" fill="${acc}" stroke="#7c2d12" stroke-width="3"/><path d="M-50 -40 Q0 -56 50 -40" fill="none" stroke="#fed7aa" stroke-width="5" stroke-linecap="round" opacity="0.72"/>`
     : (accessory === 'baker_cap'
-      ? `<path d="M-50 -36 C-56 -82,56 -82,50 -36 Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/><rect x="-46" y="-42" width="92" height="16" rx="6" fill="#f1f5f9"/>`
-      : `<path d="M-54 -14 C-56 -64,56 -64,54 -14 C44 -34,-44 -34,-54 -14 Z" fill="${hair}"/>`);
+      ? `<path d="M-52 -36 C-60 -86,60 -86,52 -36 Z" fill="#ffffff" stroke="#334155" stroke-width="3.5"/><rect x="-48" y="-42" width="96" height="16" rx="6" fill="#f1f5f9" stroke="#334155" stroke-width="2.5"/>`
+      : (isF
+        ? `<path d="M-58 -8 C-58 -64,58 -64,58 -8 C34 -34,-20 -36,-58 -8 Z" fill="${hair}"/>`
+        : `<path d="M-54 -14 C-56 -64,56 -64,54 -14 C44 -34,-44 -34,-54 -14 Z" fill="${hair}"/>`));
   const specs = (accessory === 'glasses' || accessory === 'round_specs' || accessory === 'reading_specs' || accessory === 'specs')
-    ? `<circle cx="-22" cy="8" r="15" fill="none" stroke="#0f172a" stroke-width="3.5"/><circle cx="22" cy="8" r="15" fill="none" stroke="#0f172a" stroke-width="3.5"/><line x1="-7" y1="8" x2="7" y2="8" stroke="#0f172a" stroke-width="3"/>`
+    ? `<circle cx="-22" cy="8" r="15" fill="none" stroke="#0f172a" stroke-width="4"/><circle cx="22" cy="8" r="15" fill="none" stroke="#0f172a" stroke-width="4"/><line x1="-7" y1="8" x2="7" y2="8" stroke="#0f172a" stroke-width="3.5"/>`
     : '';
   const mustache = (accessory === 'turban_mustache' || accessory === 'mustache')
     ? `<path d="M-26 32 Q-11 23 0 32 Q11 23 26 32 Q11 40 0 34 Q-11 40 -26 32 Z" fill="#1e293b"/>`
     : '';
   const apronPanel = (accessory === 'apron' || accessory === 'turban_mustache' || accessory === 'baker_cap')
-    ? `<path d="M98 228 L182 228 L188 344 L92 344 Z" fill="${pri}" opacity="0.96"/><rect x="116" y="270" width="48" height="30" rx="8" fill="rgba(255,255,255,0.22)"/>`
+    ? `<path d="M98 228 L182 228 L188 344 L92 344 Z" fill="${pri}" opacity="0.96" stroke="#0f172a" stroke-width="3"/><rect x="116" y="270" width="48" height="30" rx="8" fill="rgba(255,255,255,0.22)"/>`
     : '';
+  const earrings = isF ? `<circle cx="-58" cy="24" r="5.5" fill="#fbbf24" stroke="#78350f" stroke-width="1.5"/><circle cx="58" cy="24" r="5.5" fill="#fbbf24" stroke="#78350f" stroke-width="1.5"/>` : '';
 
-  return `<svg viewBox="0 0 280 420" width="265" height="398" style="overflow:visible;filter:drop-shadow(0 22px 34px rgba(0,0,0,0.52));">
-    <rect x="92" y="346" width="36" height="58" rx="14" fill="#1e293b"/><ellipse cx="110" cy="404" rx="22" ry="11" fill="#7c2d12"/>
-    <rect x="152" y="346" width="36" height="58" rx="14" fill="#1e293b"/><ellipse cx="170" cy="404" rx="22" ry="11" fill="#7c2d12"/>
+  return `<svg viewBox="0 0 280 420" width="275" height="412" style="overflow:visible;filter:drop-shadow(0 18px 24px rgba(0,0,0,0.40));">
+    <rect x="92" y="346" width="36" height="58" rx="14" fill="#1e293b" stroke="#0f172a" stroke-width="3"/><ellipse cx="110" cy="404" rx="22" ry="11" fill="#7c2d12" stroke="#0f172a" stroke-width="2.5"/>
+    <rect x="152" y="346" width="36" height="58" rx="14" fill="#1e293b" stroke="#0f172a" stroke-width="3"/><ellipse cx="170" cy="404" rx="22" ry="11" fill="#7c2d12" stroke="#0f172a" stroke-width="2.5"/>
     <g id="${prefix}ArmL" transform="translate(76,222)">
-      <rect x="-20" y="0" width="36" height="84" rx="18" fill="${pri}" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
-      <circle cx="-2" cy="92" r="18" fill="${skin}"/>
+      <rect x="-20" y="0" width="36" height="84" rx="18" fill="${pri}" stroke="#0f172a" stroke-width="3.5"/>
+      <circle cx="-2" cy="92" r="18" fill="${skin}" stroke="#0f172a" stroke-width="3"/>
     </g>
     <g id="${prefix}ArmR" transform="translate(204,222)">
-      <rect x="-16" y="0" width="36" height="84" rx="18" fill="${pri}" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
-      <circle cx="2" cy="92" r="18" fill="${skin}"/>
+      <rect x="-16" y="0" width="36" height="84" rx="18" fill="${pri}" stroke="#0f172a" stroke-width="3.5"/>
+      <circle cx="2" cy="92" r="18" fill="${skin}" stroke="#0f172a" stroke-width="3"/>
     </g>
-    <path d="M74 218 C74 196,206 196,206 218 L198 352 C196 364,84 364,82 352 Z" fill="${apronPanel ? acc : pri}" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+    <path d="M74 218 C74 196,206 196,206 218 L198 352 C196 364,84 364,82 352 Z" fill="${apronPanel ? acc : pri}" stroke="#0f172a" stroke-width="3.5"/>
     ${apronPanel}
-    <rect x="122" y="176" width="36" height="28" rx="10" fill="${skin}"/>
+    <rect x="122" y="176" width="36" height="28" rx="10" fill="${skin}" stroke="#0f172a" stroke-width="2.5"/>
     <g id="${prefix}Head" transform="translate(140,118)">
       ${hairBack}
-      <circle cx="-54" cy="10" r="13" fill="${skin}"/><circle cx="54" cy="10" r="13" fill="${skin}"/>
-      <rect x="-54" y="-44" width="108" height="114" rx="50" fill="${skin}" stroke="rgba(0,0,0,0.16)" stroke-width="1.5"/>
+      <circle cx="-54" cy="10" r="13" fill="${skin}" stroke="#0f172a" stroke-width="2.5"/><circle cx="54" cy="10" r="13" fill="${skin}" stroke="#0f172a" stroke-width="2.5"/>
+      ${earrings}
+      <rect x="-54" y="-44" width="108" height="114" rx="50" fill="${skin}" stroke="#0f172a" stroke-width="3.5"/>
       ${headTop}
       <line id="${prefix}BrowL" x1="-34" y1="-10" x2="-12" y2="-12" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round"/>
       <line id="${prefix}BrowR" x1="12" y1="-12" x2="34" y2="-10" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round"/>
@@ -68,38 +260,38 @@ function charSvg(c, prefix) {
         <ellipse cx="22" cy="8" rx="8" ry="10" fill="#0f172a"/><circle cx="25" cy="4" r="3" fill="#fff"/>
       </g>
       ${specs}
-      <path id="${prefix}Sweat" d="M44 -14 C44 -14,56 4,44 12 C32 4,44 -14,44 -14 Z" fill="#38bdf8" opacity="0"/>
-      <ellipse cx="0" cy="22" rx="7" ry="6" fill="rgba(0,0,0,0.12)"/>
+      <path id="${prefix}Sweat" d="M44 -14 C44 -14,56 4,44 12 C32 4,44 -14,44 -14 Z" fill="#38bdf8" stroke="#0284c7" stroke-width="2" opacity="0"/>
+      <ellipse cx="0" cy="22" rx="7" ry="6" fill="rgba(0,0,0,0.14)"/>
       ${mustache}
-      <ellipse id="${prefix}Mouth" cx="0" cy="44" rx="13" ry="3.5" fill="#7f1d1d"/>
+      <ellipse id="${prefix}Mouth" cx="0" cy="44" rx="13" ry="3.5" fill="#7f1d1d" stroke="#0f172a" stroke-width="2"/>
     </g>
-    <rect x="86" y="318" width="108" height="28" rx="14" fill="rgba(15,23,42,0.82)"/>
-    <text x="140" y="338" text-anchor="middle" font-family="Ubuntu" font-weight="800" font-size="17" fill="#fff">${c.name}</text>
+    <rect x="82" y="318" width="116" height="30" rx="15" fill="#0f172a" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>
+    <text x="140" y="339" text-anchor="middle" font-family="Ubuntu" font-weight="800" font-size="18" fill="#fff">${c.name}</text>
   </svg>`;
 }
 
 function ottoSvg() {
-  return `<svg viewBox="0 0 360 440" width="250" height="306" style="overflow:visible;filter:drop-shadow(0 22px 34px rgba(0,0,0,0.52));">
+  return `<svg viewBox="0 0 360 440" width="250" height="306" style="overflow:visible;filter:drop-shadow(0 18px 26px rgba(0,0,0,0.42));">
     <defs>
-      <linearGradient id="ws" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff"/><stop offset="65%" stop-color="#eef4fb"/><stop offset="100%" stop-color="#cbd8e8"/></linearGradient>
-      <linearGradient id="os" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0%" stop-color="#ff8a4c"/><stop offset="55%" stop-color="#fa5a1e"/><stop offset="100%" stop-color="#c93808"/></linearGradient>
+      <linearGradient id="ws" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="#dbeafe"/></linearGradient>
+      <linearGradient id="os" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0%" stop-color="#ff8a4c"/><stop offset="100%" stop-color="#ea580c"/></linearGradient>
       <linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b2638"/><stop offset="100%" stop-color="#05080f"/></linearGradient>
       <linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#cffafe"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
     </defs>
-    <rect x="132" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2"/><ellipse cx="151" cy="404" rx="26" ry="13" fill="url(#os)"/>
-    <rect x="190" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2"/><ellipse cx="209" cy="404" rx="26" ry="13" fill="url(#os)"/>
-    <g transform="translate(96,240)"><ellipse cx="-14" cy="10" rx="22" ry="20" fill="url(#os)"/><g id="oArmL" transform="translate(-16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2"/></g></g>
-    <g transform="translate(264,240)"><ellipse cx="14" cy="10" rx="22" ry="20" fill="url(#os)"/><g id="oArmR" transform="translate(16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2"/></g></g>
-    <path d="M104 226 C104 206,256 206,256 226 L248 338 C246 356,114 356,112 338 Z" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2.5"/>
-    <path d="M128 214 L232 214 L216 334 C214 344,146 344,144 334 Z" fill="url(#os)"/>
+    <rect x="132" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><ellipse cx="151" cy="404" rx="26" ry="13" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
+    <rect x="190" y="346" width="38" height="58" rx="19" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><ellipse cx="209" cy="404" rx="26" ry="13" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
+    <g transform="translate(96,240)"><ellipse cx="-14" cy="10" rx="22" ry="20" fill="url(#os)" stroke="#0f172a" stroke-width="3"/><g id="oArmL" transform="translate(-16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)" stroke="#0f172a" stroke-width="2.5"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/></g></g>
+    <g transform="translate(264,240)"><ellipse cx="14" cy="10" rx="22" ry="20" fill="url(#os)" stroke="#0f172a" stroke-width="3"/><g id="oArmR" transform="translate(16,18)"><rect x="-18" y="0" width="36" height="62" rx="18" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/><rect x="-19" y="46" width="38" height="14" rx="7" fill="url(#os)" stroke="#0f172a" stroke-width="2.5"/><circle cx="0" cy="74" r="20" fill="url(#ws)" stroke="#0f172a" stroke-width="3.5"/></g></g>
+    <path d="M104 226 C104 206,256 206,256 226 L248 338 C246 356,114 356,112 338 Z" fill="url(#ws)" stroke="#0f172a" stroke-width="4"/>
+    <path d="M128 214 L232 214 L216 334 C214 344,146 344,144 334 Z" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
     <rect x="155" y="250" width="50" height="50" rx="10" fill="none" stroke="#fff" stroke-width="4.5"/>
     <text x="180" y="286" text-anchor="middle" font-family="Ubuntu" font-weight="800" font-size="30" fill="#fff">Ui</text>
     <rect x="148" y="200" width="64" height="18" rx="9" fill="#1e293b"/>
     <g id="oHead" transform="translate(180,126)">
-      <path d="M-92 -2 L-112 -74 C-114 -82,-102 -84,-98 -76 L-78 -18 Z" fill="url(#os)"/>
-      <path d="M92 -2 L112 -74 C114 -82,102 -84,98 -76 L78 -18 Z" fill="url(#os)"/>
-      <ellipse cx="-92" cy="8" rx="14" ry="30" fill="url(#os)"/><ellipse cx="92" cy="8" rx="14" ry="30" fill="url(#os)"/>
-      <rect x="-88" y="-78" width="176" height="154" rx="68" fill="url(#ws)" stroke="#d5e1f0" stroke-width="2.5"/>
+      <path d="M-92 -2 L-112 -74 C-114 -82,-102 -84,-98 -76 L-78 -18 Z" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
+      <path d="M92 -2 L112 -74 C114 -82,102 -84,98 -76 L78 -18 Z" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
+      <ellipse cx="-92" cy="8" rx="14" ry="30" fill="url(#os)" stroke="#0f172a" stroke-width="3"/><ellipse cx="92" cy="8" rx="14" ry="30" fill="url(#os)" stroke="#0f172a" stroke-width="3"/>
+      <rect x="-88" y="-78" width="176" height="154" rx="68" fill="url(#ws)" stroke="#0f172a" stroke-width="4"/>
       <path d="M-26 -77 Q0 -80 26 -77 L20 -36 L-20 -36 Z" fill="url(#os)"/>
       <rect x="-66" y="-42" width="132" height="84" rx="30" fill="url(#vg)" stroke="#334155" stroke-width="2"/>
       <path d="M-48 -28 Q0 -36 48 -28" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="6" stroke-linecap="round"/>
@@ -111,59 +303,60 @@ function ottoSvg() {
 }
 
 function buildHtml(cfg) {
-  const imgs = {};
-  (cfg.scenes || []).forEach(s => { if (s.envPath && !imgs[s.envPath]) imgs[s.envPath] = dataUrl(s.envPath); });
   const c0 = cfg.characters?.[0] || { name: 'Kiran', gender: 'male', outfit_primary: '#b45309', outfit_accent: '#fde68a', accessory: 'apron' };
   const c1 = cfg.characters?.[1] || null;
+  const worldNames = [...new Set((cfg.scenes || []).map(s => s.world || 'cartoon_street_dusk'))];
+  const worldHtml = worldNames.map(w => `<div class="world-layer" id="wl_${w}">${cartoonWorldSvg(w)}</div>`).join('');
   const payload = JSON.stringify({
-    scenes: cfg.scenes || [], imgs, totalDur: cfg.totalDur,
+    scenes: cfg.scenes || [], totalDur: cfg.totalDur,
     mouthEnv: cfg.mouthEnv || [], renderFps: cfg.renderFps || 30,
     badge: cfg.badge || 'REAL STORY',
     hasSecond: Boolean(c1),
+    showOttoGlobal: cfg.showOtto !== false,
+    worlds: worldNames,
   });
 
-  const coinSvg = `<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fbbf24" stroke="#b45309" stroke-width="3"/><text x="20" y="26" text-anchor="middle" font-family="Ubuntu" font-weight="900" font-size="16" fill="#78350f">Rs</text></svg>`;
+  const coinSvg = `<svg width="38" height="38" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fbbf24" stroke="#78350f" stroke-width="3"/><text x="20" y="26" text-anchor="middle" font-family="Ubuntu" font-weight="900" font-size="16" fill="#78350f">Rs</text></svg>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { width: 1080px; height: 1920px; overflow: hidden; font-family: 'Ubuntu', 'Liberation Sans', sans-serif; background: #09080c; color: #f8fafc; position: relative; }
-  #bgWrap { position: absolute; inset: -6%; width: 112%; height: 112%; z-index: 0; overflow: hidden; }
-  #bgImg { width: 100%; height: 100%; object-fit: cover; }
-  #vignette { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(10,8,18,0.62) 0%, rgba(10,8,18,0.16) 38%, rgba(10,8,18,0.38) 66%, rgba(8,8,14,0.92) 100%); }
+  body { width: 1080px; height: 1920px; overflow: hidden; font-family: 'Ubuntu', 'Liberation Sans', sans-serif; background: #0f172a; color: #f8fafc; position: relative; }
+  #bgWrap { position: absolute; inset: -4%; width: 108%; height: 108%; z-index: 0; overflow: hidden; }
+  .world-layer { position: absolute; inset: 0; opacity: 0; }
+  #vignette { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(10,8,20,0.40) 0%, rgba(10,8,20,0.06) 35%, rgba(10,8,20,0.18) 72%, rgba(8,8,16,0.72) 100%); }
   #moodTint { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; }
-  #rainLayer, #bokehLayer, #coinLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-  #rainLayer, #bokehLayer { z-index: 6; } #coinLayer { z-index: 44; }
-  .rain-drop { position: absolute; width: 2px; height: 54px; background: linear-gradient(180deg, transparent, rgba(186,230,253,0.45)); }
-  .bokeh { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,130,0.60), transparent 70%); }
-  .coin { position: absolute; }
-  #flash { position: absolute; inset: 0; background: #fff8e7; opacity: 0; pointer-events: none; z-index: 90; }
-  .top-prog { position: absolute; top: 0; left: 0; height: 9px; width: 0%; background: linear-gradient(90deg, #fa5a1e, #fbbf24); z-index: 95; }
-  .topbar { position: absolute; top: 56px; left: 50px; right: 50px; display: flex; justify-content: space-between; align-items: center; z-index: 70; }
-  .badge { padding: 10px 22px; border-radius: 999px; background: rgba(250,90,30,0.94); color: #fff; font-size: 20px; font-weight: 900; letter-spacing: 1.5px; box-shadow: 0 10px 24px rgba(0,0,0,0.4); }
-  .handle { padding: 10px 22px; border-radius: 999px; background: rgba(15,23,42,0.74); border: 1.5px solid rgba(255,255,255,0.24); font-size: 20px; font-weight: 800; color: #f8fafc; }
-  #cardSlot { position: absolute; left: 54px; right: 54px; top: 210px; z-index: 40; display: flex; flex-direction: column; align-items: center; }
+  #rainLayer, #confettiLayer, #coinLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #rainLayer { z-index: 6; } #coinLayer, #confettiLayer { z-index: 44; }
+  .rain-drop { position: absolute; width: 3px; height: 52px; border-radius: 99px; background: linear-gradient(180deg, transparent, rgba(224,242,254,0.68)); }
+  .coin, .conf { position: absolute; }
+  #flash { position: absolute; inset: 0; background: #fff9e6; opacity: 0; pointer-events: none; z-index: 90; }
+  .top-prog { position: absolute; top: 0; left: 0; height: 10px; width: 0%; background: linear-gradient(90deg, #fa5a1e, #fbbf24); z-index: 95; }
+  .topbar { position: absolute; top: 56px; left: 48px; right: 48px; display: flex; justify-content: space-between; align-items: center; z-index: 70; }
+  .badge { padding: 10px 22px; border-radius: 999px; background: #fa5a1e; border: 3px solid #0f172a; color: #fff; font-size: 20px; font-weight: 900; letter-spacing: 1.4px; box-shadow: 0 6px 0 rgba(15,23,42,0.45); }
+  .handle { padding: 10px 22px; border-radius: 999px; background: #0f172a; border: 2.5px solid rgba(255,255,255,0.45); font-size: 20px; font-weight: 800; color: #fff; }
+  #cardSlot { position: absolute; left: 52px; right: 52px; top: 185px; z-index: 40; display: flex; flex-direction: column; align-items: center; }
 
-  .sc-card { width: 100%; border-radius: 28px; padding: 32px 34px; box-shadow: 0 28px 64px rgba(0,0,0,0.58); position: relative; }
-  .sc-dark { background: rgba(11,16,28,0.88); border: 3px solid #38bdf8; }
-  .sc-hook { background: rgba(14,10,8,0.84); border: 3px solid #fbbf24; text-align: center; }
-  .sc-note { background: #fef9c3; color: #1e293b; border: 4px solid #ca8a04; font-family: 'Ubuntu Mono', monospace; }
-  .sc-alert { background: rgba(34,12,18,0.92); border: 3px solid #ef4444; }
-  .sc-win { background: rgba(6,42,30,0.90); border: 3.5px solid #34d399; text-align: center; }
-  .sc-cliff { background: rgba(12,14,28,0.90); border: 3px solid #fbbf24; text-align: center; }
+  .sc-card { width: 100%; border-radius: 28px; padding: 30px 32px; border: 4.5px solid #0f172a; box-shadow: 0 12px 0 rgba(15,23,42,0.35), 0 24px 48px rgba(0,0,0,0.42); position: relative; }
+  .sc-dark { background: #0f172a; border-color: #38bdf8; }
+  .sc-hook { background: rgba(15,23,42,0.92); border-color: #fbbf24; text-align: center; }
+  .sc-note { background: #fef9c3; color: #0f172a; border-color: #92400e; font-family: 'Ubuntu Mono', monospace; }
+  .sc-alert { background: #450a0a; border-color: #ef4444; }
+  .sc-win { background: #064e3b; border-color: #34d399; text-align: center; }
+  .sc-cliff { background: #1e1b4b; border-color: #fbbf24; text-align: center; }
   .kicker { font-size: 19px; font-weight: 900; letter-spacing: 1.8px; text-transform: uppercase; margin-bottom: 12px; }
-  .title-big { font-size: 56px; font-weight: 900; line-height: 1.07; }
-  .line-row { font-size: 29px; font-weight: 800; padding: 14px 18px; border-radius: 14px; background: rgba(148,163,184,0.14); margin-top: 12px; display: flex; justify-content: space-between; gap: 12px; }
-  .stamp { position: absolute; right: 20px; top: 14px; padding: 6px 18px; border: 4px solid #dc2626; border-radius: 12px; color: #dc2626; font-size: 24px; font-weight: 900; transform: rotate(-6deg); background: rgba(254,226,226,0.96); }
+  .title-big { font-size: 54px; font-weight: 900; line-height: 1.07; }
+  .line-row { font-size: 28px; font-weight: 800; padding: 14px 18px; border-radius: 14px; background: rgba(148,163,184,0.16); margin-top: 12px; display: flex; justify-content: space-between; gap: 12px; }
+  .stamp { position: absolute; right: 20px; top: 14px; padding: 6px 18px; border: 4px solid #dc2626; border-radius: 12px; color: #dc2626; font-size: 24px; font-weight: 900; transform: rotate(-6deg); background: #fee2e2; }
 
-  #c0Dock { position: absolute; left: 52px; top: 1125px; z-index: 48; pointer-events: none; }
-  #c1Dock { position: absolute; left: 390px; top: 1135px; z-index: 47; pointer-events: none; }
-  #ottoDock { position: absolute; left: 745px; top: 1190px; z-index: 50; pointer-events: none; }
+  #c0Dock { position: absolute; top: 1120px; z-index: 48; pointer-events: none; }
+  #c1Dock { position: absolute; top: 1130px; z-index: 47; pointer-events: none; }
+  #ottoDock { position: absolute; top: 1185px; z-index: 50; pointer-events: none; }
   </style></head><body>
-    <div id="bgWrap"><img id="bgImg" src="" alt="" /></div>
+    <div id="bgWrap">${worldHtml}</div>
     <div id="vignette"></div>
     <div id="moodTint"></div>
     <div id="rainLayer"></div>
-    <div id="bokehLayer"></div>
+    <div id="confettiLayer"></div>
     <div class="top-prog" id="prog"></div>
     <div class="topbar">
       <div class="badge" id="topBadge">${cfg.badge || 'REAL STORY'}</div>
@@ -187,11 +380,9 @@ function buildHtml(cfg) {
   const easeOutBack = x => { x = clamp(x); const c = 1.70158; return 1 + (c+1)*Math.pow(x-1,3) + c*Math.pow(x-1,2); };
   const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
-  $('rainLayer').innerHTML = Array.from({length: 24}, (_, i) => \`<div class="rain-drop" id="rd_\${i}" style="left:\${(i*47)%1080}px;top:\${(i*97)%1920}px;"></div>\`).join('');
-  $('bokehLayer').innerHTML = Array.from({length: 15}, (_, i) => {
-    const s = 14 + (i % 4) * 14;
-    return \`<div class="bokeh" id="bk_\${i}" style="width:\${s}px;height:\${s}px;left:\${(i*73)%1020}px;top:\${(i*129)%1750}px;"></div>\`;
-  }).join('');
+  $('rainLayer').innerHTML = Array.from({length: 26}, (_, i) => \`<div class="rain-drop" id="rd_\${i}" style="left:\${(i*43)%1080}px;top:\${(i*97)%1920}px;"></div>\`).join('');
+  const confCols = ['#fa5a1e','#fbbf24','#38bdf8','#34d399','#e879f9'];
+  $('confettiLayer').innerHTML = Array.from({length: 22}, (_, i) => \`<div class="conf" id="cf_\${i}" style="left:\${(i*53)%1040+20}px;top:-30px;width:14px;height:20px;border-radius:4px;background:\${confCols[i%5]};opacity:0;"></div>\`).join('');
 
   function renderCard(s) {
     const lines = (s.lines || []).map(l => {
@@ -203,13 +394,13 @@ function buildHtml(cfg) {
     }
     if (s.cardType === 'ledger_error') {
       const errLines = (s.lines || []).map(l => typeof l === 'string'
-        ? \`<div class="line-row" style="background:rgba(180,83,9,0.10);"><span>\${esc(l)}</span></div>\`
-        : \`<div class="line-row" style="background:rgba(180,83,9,0.10);"><span>\${esc(l[0])}</span><span style="color:#dc2626;">\${esc(l[1])}</span></div>\`
+        ? \`<div class="line-row" style="background:rgba(180,83,9,0.12);"><span>\${esc(l)}</span></div>\`
+        : \`<div class="line-row" style="background:rgba(180,83,9,0.12);"><span>\${esc(l[0])}</span><span style="color:#dc2626;">\${esc(l[1])}</span></div>\`
       ).join('');
       return \`<div class="sc-card sc-note"><div class="kicker" style="color:#b45309;">\${esc(s.kicker)}</div>\${errLines}<div class="stamp" id="stPop">\${esc(s.stamp || 'ERROR!')}</div></div>\`;
     }
     if (s.cardType === 'alert_row') {
-      return \`<div class="sc-card sc-alert"><div class="kicker" style="color:#f87171;">\${esc(s.kicker)}</div><div class="title-big" style="font-size:48px;color:#fecaca;">\${esc(s.headline)}</div>\${lines}<div class="stamp" id="stPop">\${esc(s.stamp || 'CRASH!')}</div></div>\`;
+      return \`<div class="sc-card sc-alert"><div class="kicker" style="color:#f87171;">\${esc(s.kicker)}</div><div class="title-big" style="font-size:46px;color:#fecaca;">\${esc(s.headline)}</div>\${lines}<div class="stamp" id="stPop">\${esc(s.stamp || 'CRASH!')}</div></div>\`;
     }
     if (s.cardType === 'counter_win') {
       return \`<div class="sc-card sc-win"><div class="kicker" style="color:#6ee7b7;">\${esc(s.kicker)}</div><div id="winNum" style="font-family:'Ubuntu Mono',monospace;font-size:96px;font-weight:900;color:#34d399;line-height:1.1;margin:8px 0;">\${esc(s.prefix||'')}0\${esc(s.suffix||'')}</div><div style="font-size:28px;font-weight:800;color:#ecfdf5;">\${esc(s.sub||'')}</div></div>\`;
@@ -220,12 +411,11 @@ function buildHtml(cfg) {
     return \`<div class="sc-card sc-dark"><div class="kicker" style="color:#38bdf8;">\${esc(s.kicker)}</div><div class="title-big" style="font-size:46px;">\${esc(s.headline||'')}</div>\${lines}</div>\`;
   }
 
-  let lastSi = -1, lastEnv = '';
+  let lastSi = -1;
 
   window.setFrame = (t, totalDur) => {
     const fi = Math.min(MENV.length - 1, Math.max(0, Math.round(t * FPS)));
     const amp = MENV.length ? (MENV[fi] || 0) : 0;
-
     $('prog').style.width = (clamp(t / Math.max(0.01, totalDur)) * 100).toFixed(2) + '%';
     let si = SC.length - 1;
     for (let i = 0; i < SC.length; i++) { if (t <= SC[i].end) { si = i; break; } }
@@ -233,43 +423,46 @@ function buildHtml(cfg) {
     const lt = Math.max(0, t - s.start);
     const dur = Math.max(0.3, s.end - s.start);
     const u = clamp(lt / dur);
+    const showOtto = (s.showOtto != null) ? Boolean(s.showOtto) : DATA.showOttoGlobal;
 
     if (si !== lastSi) {
       lastSi = si;
       $('cardSlot').innerHTML = renderCard(s);
-      if (s.envPath !== lastEnv) { lastEnv = s.envPath; $('bgImg').src = DATA.imgs[s.envPath] || ''; }
+      DATA.worlds.forEach(w => { const el = $('wl_' + w); if (el) el.style.opacity = (w === (s.world || DATA.worlds[0])) ? '1' : '0'; });
       $('topBadge').textContent = s.topBadge || DATA.badge;
     }
 
-    // Smooth native 30fps Ken Burns camera motion
-    const z = 1.0 + u * 0.08 + (si % 2) * 0.02;
-    const px = (si % 2 === 0 ? -1 : 1) * (u * 24 - 12);
-    $('bgImg').style.transform = \`scale(\${z.toFixed(4)}) translate(\${px.toFixed(1)}px, 0px)\`;
-    $('flash').style.opacity = (s.flash && lt < 0.22) ? ((1 - lt / 0.22) * 0.48).toFixed(3) : '0';
+    // Smooth native 30fps gentle pan & zoom on the 2D cartoon world
+    const z = 1.0 + u * 0.05;
+    const px = (si % 2 === 0 ? -1 : 1) * (u * 20 - 10);
+    $('bgWrap').style.transform = \`scale(\${z.toFixed(4)}) translate(\${px.toFixed(1)}px, 0px)\`;
+    $('flash').style.opacity = (s.flash && lt < 0.22) ? ((1 - lt / 0.22) * 0.45).toFixed(3) : '0';
 
-    // Atmosphere overlays
-    const fx = s.fx || 'bokeh';
+    // Gentle FX (rain | panic | coins | confetti)
+    const fx = s.fx || 'none';
     $('rainLayer').style.opacity = fx === 'rain' ? '1' : '0';
     if (fx === 'rain') {
-      for (let i = 0; i < 24; i++) $('rd_' + i).style.top = (((t * (720 + (i%5)*140) + i*113) % 2000) - 80).toFixed(0) + 'px';
+      for (let i = 0; i < 26; i++) $('rd_' + i).style.top = (((t * (740 + (i%5)*130) + i*113) % 2000) - 80).toFixed(0) + 'px';
     }
-    for (let i = 0; i < 15; i++) {
-      const el = $('bk_' + i);
-      el.style.opacity = fx === 'rain' ? '0' : (0.28 + Math.sin(t * 2 + i) * 0.20).toFixed(2);
-      if (fx !== 'rain') el.style.top = (1860 - ((t * (28 + (i%4)*14) + i*120) % 1920)).toFixed(0) + 'px';
-    }
-    $('moodTint').style.background = 'radial-gradient(circle, transparent 42%, rgba(239,68,68,0.40) 100%)';
-    $('moodTint').style.opacity = fx === 'panic' ? (0.45 + Math.sin(t * 7) * 0.25).toFixed(2) : '0';
+    $('moodTint').style.background = 'radial-gradient(circle, transparent 44%, rgba(239,68,68,0.34) 100%)';
+    $('moodTint').style.opacity = fx === 'panic' ? (0.45 + Math.sin(t * 7) * 0.22).toFixed(2) : '0';
     for (let i = 0; i < 12; i++) {
       const el = $('cn_' + i);
       if (fx === 'coins') {
         el.style.top = (((t * (380 + (i%4)*90) + i*165) % 2050) - 80).toFixed(0) + 'px';
-        el.style.opacity = '0.92';
+        el.style.opacity = '0.94';
         el.style.transform = \`rotate(\${((t*(140+i*12))%360).toFixed(0)}deg)\`;
       } else el.style.opacity = '0';
     }
+    for (let i = 0; i < 22; i++) {
+      const el = $('cf_' + i);
+      if (fx === 'confetti') {
+        el.style.top = (((t * (320 + (i%5)*70) + i*120) % 2050) - 60).toFixed(0) + 'px';
+        el.style.opacity = '0.88';
+        el.style.transform = \`rotate(\${((t*(180+i*18))%360).toFixed(0)}deg)\`;
+      } else el.style.opacity = '0';
+    }
 
-    // Animated counter win
     const wn = $('winNum');
     if (wn && s.targetNum != null) {
       const v = Math.round(easeOutCubic(clamp(u / 0.72)) * Number(s.targetNum));
@@ -277,22 +470,34 @@ function buildHtml(cfg) {
     }
     const st = $('stPop');
     if (st) {
-      const sp = easeOutBack(clamp((lt - 0.38) / 0.24));
-      st.style.opacity = clamp((lt - 0.35) / 0.12).toFixed(2);
-      st.style.transform = \`rotate(-10deg) scale(\${(1.5 - 0.5*sp).toFixed(3)})\`;
+      const sp = easeOutBack(clamp((lt - 0.35) / 0.24));
+      st.style.opacity = clamp((lt - 0.32) / 0.12).toFixed(2);
+      st.style.transform = \`rotate(-6deg) scale(\${(1.5 - 0.5*sp).toFixed(3)})\`;
     }
     const cs = $('cardSlot');
-    const cp = easeOutBack(clamp(lt / 0.34));
-    cs.style.transform = \`translateY(\${((1 - easeOutCubic(lt / 0.28)) * 32).toFixed(1)}px) scale(\${(0.92 + cp * 0.08).toFixed(4)})\`;
+    const cp = easeOutBack(clamp(lt / 0.32));
+    cs.style.transform = \`translateY(\${((1 - easeOutCubic(lt / 0.28)) * 28).toFixed(1)}px) scale(\${(0.92 + cp * 0.08).toFixed(4)})\`;
 
-    // TRUE WAV Lip-Sync + Expressive Brows/Blink/Arms for Cast + Otto
+    // Balanced character placement depending on whether Otto is present!
+    if (DATA.hasSecond && showOtto) {
+      $('c0Dock').style.left = '48px'; $('c1Dock').style.left = '392px'; $('ottoDock').style.left = '750px';
+    } else if (DATA.hasSecond && !showOtto) {
+      $('c0Dock').style.left = '210px'; $('c1Dock').style.left = '590px';
+    } else if (!DATA.hasSecond && showOtto) {
+      $('c0Dock').style.left = '130px'; $('ottoDock').style.left = '670px';
+    } else {
+      $('c0Dock').style.left = '402px';
+    }
+    $('ottoDock').style.opacity = showOtto ? '1' : '0';
+
+    // TRUE WAV Lip-Sync + Expressive Brows/Blink/Arms
     const blink = (t % 3.8) > 3.66;
     const breath = Math.sin(t * 2.8) * 3.5;
     const spk = s.speaker || 'a';
     const stressed = Boolean(s.stressed);
     const cheer = Boolean(s.cheer);
 
-    const applyChar = (p, talking, xBase) => {
+    const applyChar = (p, talking, dockId) => {
       const m = $(p + 'Mouth');
       if (!m) return;
       m.setAttribute('ry', (talking ? (3 + amp * 13) : 3.2).toFixed(1));
@@ -319,28 +524,30 @@ function buildHtml(cfg) {
         $(p + 'ArmR').setAttribute('transform', 'translate(204,222) rotate(-14)');
         $(p + 'ArmL').setAttribute('transform', 'translate(76,222) rotate(14)');
       }
-      $(xBase + 'Dock').style.top = (1125 + breath).toFixed(1) + 'px';
+      $(dockId).style.top = (1120 + breath).toFixed(1) + 'px';
     };
 
-    applyChar('a', spk === 'a', 'c0');
-    if (DATA.hasSecond) applyChar('b', spk === 'b', 'c1');
+    applyChar('a', spk === 'a' || (!showOtto && spk === 'otto'), 'c0Dock');
+    if (DATA.hasSecond) applyChar('b', spk === 'b', 'c1Dock');
 
-    $('oMouth').setAttribute('ry', (spk === 'otto' ? (3 + amp * 11) : 3.2).toFixed(1));
-    $('oHappy').style.display = (!stressed && !blink) ? 'inline' : 'none';
-    $('oOpen').style.display = (stressed || blink) ? 'inline' : 'none';
-    $('oHead').setAttribute('transform', \`translate(180,\${(126 + (spk === 'otto' ? amp * 4 : 0)).toFixed(1)}) rotate(\${(Math.sin(t * 2.4) * 3.5).toFixed(1)})\`);
-    const ow = Math.sin(t * 8) * 16;
-    if (cheer) {
-      $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(' + (128 - ow).toFixed(1) + ')');
-      $('oArmR').setAttribute('transform', 'translate(16,18) rotate(' + (-128 + ow).toFixed(1) + ')');
-    } else if (spk === 'otto') {
-      $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(' + (124 + ow * 0.5).toFixed(1) + ')');
-      $('oArmR').setAttribute('transform', 'translate(16,18) rotate(-16)');
-    } else {
-      $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(16)');
-      $('oArmR').setAttribute('transform', 'translate(16,18) rotate(-16)');
+    if (showOtto) {
+      $('oMouth').setAttribute('ry', (spk === 'otto' ? (3 + amp * 11) : 3.2).toFixed(1));
+      $('oHappy').style.display = (!stressed && !blink) ? 'inline' : 'none';
+      $('oOpen').style.display = (stressed || blink) ? 'inline' : 'none';
+      $('oHead').setAttribute('transform', \`translate(180,\${(126 + (spk === 'otto' ? amp * 4 : 0)).toFixed(1)}) rotate(\${(Math.sin(t * 2.4) * 3.5).toFixed(1)})\`);
+      const ow = Math.sin(t * 8) * 16;
+      if (cheer) {
+        $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(' + (128 - ow).toFixed(1) + ')');
+        $('oArmR').setAttribute('transform', 'translate(16,18) rotate(' + (-128 + ow).toFixed(1) + ')');
+      } else if (spk === 'otto') {
+        $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(' + (124 + ow * 0.5).toFixed(1) + ')');
+        $('oArmR').setAttribute('transform', 'translate(16,18) rotate(-16)');
+      } else {
+        $('oArmL').setAttribute('transform', 'translate(-16,18) rotate(16)');
+        $('oArmR').setAttribute('transform', 'translate(16,18) rotate(-16)');
+      }
+      $('ottoDock').style.top = (1185 + breath).toFixed(1) + 'px';
     }
-    $('ottoDock').style.top = (1190 + breath).toFixed(1) + 'px';
   };
   </script></body></html>`;
 }
@@ -378,7 +585,7 @@ async function renderShard(idx, startFrame, endFrame, shardPath) {
   ff.stdin.end();
   await page.close();
   const code = await new Promise(r => ff.on('close', r));
-  if (code !== 0) { console.error(`[univ shard ${idx}]`, ffErr); process.exit(code || 1); }
+  if (code !== 0) { console.error(`[cartoon shard ${idx}]`, ffErr); process.exit(code || 1); }
 }
 
 const shardSize = Math.ceil(totalFrames / workers);
@@ -388,16 +595,16 @@ for (let w = 0; w < workers; w++) {
   const s = w * shardSize;
   const e = Math.min(totalFrames, s + shardSize);
   if (s >= e) continue;
-  const sp = path.join(outDir, `u_shard_${w}.mp4`);
+  const sp = path.join(outDir, `c_shard_${w}.mp4`);
   shardPaths.push(sp);
   tasks.push(renderShard(w, s, e, sp));
 }
 await Promise.all(tasks);
-const listPath = path.join(outDir, 'u_shards.txt');
+const listPath = path.join(outDir, 'c_shards.txt');
 fs.writeFileSync(listPath, shardPaths.map(p => `file '${p.replace(/'/g, "'\\''")}'\n`).join(''));
 const cat = spawn(ffmpegBin, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outputVideoPath], { stdio: ['ignore', 'ignore', 'pipe'] });
 await new Promise((r, j) => cat.on('close', c => (c === 0 ? r() : j(new Error('concat failed')))));
 for (const sp of shardPaths) fs.rmSync(sp, { force: true });
 fs.rmSync(listPath, { force: true });
 await browser.close();
-console.log(JSON.stringify({ ok: true, frames: totalFrames, totalDur, renderFps, workers, engine: 'reel_story_universal_v1', outputVideoPath }));
+console.log(JSON.stringify({ ok: true, frames: totalFrames, totalDur, renderFps, workers, engine: 'reel_cartoon_world_v2', outputVideoPath }));

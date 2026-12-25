@@ -101,7 +101,7 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
             buzz_t.append(cursor + 0.45)
         elif sc.get("sfx") == "ding":
             ding_t.append(cursor + 0.12)
-        env_p = str((BASE_DIR / sc["env"]).resolve())
+        env_p = str((BASE_DIR / sc["env"]).resolve()) if sc.get("env") else ""
         scenes.append({
             **{k: v for k, v in sc.items() if k not in ("narration", "env", "pause", "sfx")},
             "start": round(cursor, 3),
@@ -193,6 +193,7 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
         "ffmpegBin": FFMPEG_PATH,
         "outputVideoPath": str(silent),
         "badge": spec.get("badge", "REAL STORY"),
+        "showOtto": spec.get("showOtto", True),
         "characters": characters,
         "scenes": scenes,
         "totalDur": total,
