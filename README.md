@@ -163,11 +163,6 @@ Control panel for uploading draft scripts, picking or auto-rotating vibes, monit
 
 ![AUTONOMIA Script Upload & Render Dispatch](./docs/assets/ceo_command.png)
 
-### Real Telemetry & QA Metrics
-SQLite-backed metrics view displaying live task counts, category filters, minimum-sample confidence rules (`10` tasks required before ranking), and honest zero-backfill telemetry.
-
-![AUTONOMIA Telemetry Dashboard](./docs/assets/workforce_dashboard.png)
-
 ---
 
 ## Inside the Project
