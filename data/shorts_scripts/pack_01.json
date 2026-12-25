@@ -1,0 +1,136 @@
+[
+  {
+    "id": "S01_college_tasks",
+    "title": "3 Boring College Tasks You Can Automate in 60 Seconds",
+    "theme": "electric_orange",
+    "music_mood": "upbeat_synth",
+    "caption": "Stop wasting hours on repetitive college work. Otto breaks down 3 real tasks you can automate fast with UiPath.",
+    "hashtags": ["#UiPath", "#RPA", "#Automation", "#CollegeTech", "#UiPathCommunityAJIET", "#Shorts"],
+    "beats": [
+      {
+        "kicker": "STOP DOING THIS",
+        "headline": "3 Boring College Tasks Bots Kill Fast",
+        "sub": "Save hours every single week",
+        "icon": "zap",
+        "pose": "wow",
+        "narration": "Wait! Stop wasting your weekend on boring college tasks. Here are three things a robot finishes in seconds."
+      },
+      {
+        "kicker": "TASK 01",
+        "headline": "Renaming 100 messy assignment files",
+        "stat": "100 files in 2 sec",
+        "icon": "file",
+        "pose": "point",
+        "narration": "Number one: renaming a hundred messy PDF assignments. A bot loops through every file and formats every name cleanly in two seconds."
+      },
+      {
+        "kicker": "TASK 02",
+        "headline": "Sending event certificates to everyone",
+        "sub": "Excel list straight to personalized emails",
+        "icon": "clock",
+        "pose": "wave",
+        "narration": "Number two: emailing workshop certificates. Instead of copy-pasting fifty names, one workflow sends every personalized email automatically."
+      },
+      {
+        "kicker": "TASK 03",
+        "headline": "Building daily attendance & marks sheets",
+        "stat": "Zero copy-paste errors",
+        "icon": "check",
+        "pose": "point",
+        "narration": "Number three: merging attendance sheets into one clean Excel report with zero copy-paste mistakes."
+      },
+      {
+        "kicker": "YOUR TURN",
+        "headline": "Which task would you automate first?",
+        "sub": "Follow UiPath Community AJIET",
+        "icon": "spark",
+        "pose": "excited",
+        "narration": "Comment which task annoys you the most, and follow UiPath Community AJIET to build your first bot!"
+      }
+    ]
+  },
+  {
+    "id": "S02_rpa_vs_ai_agent",
+    "title": "RPA vs AI Agents — Explained by Otto in 40 Seconds",
+    "theme": "clean_pop",
+    "music_mood": "tech_pulse",
+    "caption": "Everyone confuses RPA bots and AI agents. Here is the simplest explanation in under 45 seconds.",
+    "hashtags": ["#RPA", "#AIAgents", "#UiPath", "#TechExplained", "#UiPathCommunityAJIET", "#Reels"],
+    "beats": [
+      {
+        "kicker": "FAST EXPLAINER",
+        "headline": "RPA Bot vs AI Agent",
+        "sub": "What is the real difference?",
+        "icon": "bot",
+        "pose": "wow",
+        "narration": "Everyone mixes up RPA bots and AI agents. Let me explain the difference in forty seconds!"
+      },
+      {
+        "kicker": "RPA BOT",
+        "headline": "Follows exact rules every single time",
+        "stat": "Fast & predictable",
+        "icon": "zap",
+        "pose": "point",
+        "narration": "An RPA bot is like a super-fast checklist runner. Same clicks, same Excel rules, zero surprises, thousands of times a day."
+      },
+      {
+        "kicker": "AI AGENT",
+        "headline": "Reasons, adapts, and picks the next step",
+        "stat": "Thinks on its feet",
+        "icon": "spark",
+        "pose": "think",
+        "narration": "An AI agent handles messy surprises. It reads an unclear email, decides what matters, and chooses which tool to call next."
+      },
+      {
+        "kicker": "THE REAL POWER",
+        "headline": "Combine both for unstoppable workflows",
+        "sub": "AI decides. RPA executes.",
+        "icon": "shield",
+        "pose": "excited",
+        "narration": "The winning combo? AI agents make smart decisions, and RPA bots execute the clicks reliably. Follow for more!"
+      }
+    ]
+  },
+  {
+    "id": "S03_why_bots_crash",
+    "title": "Why 90% of Beginner Bots Crash on Day 1",
+    "theme": "midnight_violet",
+    "music_mood": "neural_ambient",
+    "caption": "Avoid the 3 beginner mistakes that break UiPath automations the moment a webpage updates.",
+    "hashtags": ["#UiPath", "#Debugging", "#RPA", "#DeveloperTips", "#UiPathCommunityAJIET", "#Shorts"],
+    "beats": [
+      {
+        "kicker": "ROOKIE MISTAKE",
+        "headline": "Why Beginner Bots Crash on Day 1",
+        "sub": "Fix these 3 traps now",
+        "icon": "alert",
+        "pose": "wow",
+        "narration": "Your first bot worked yesterday... and crashed today? Here are the three reasons almost every beginner bot breaks."
+      },
+      {
+        "kicker": "TRAP 01",
+        "headline": "Hard-coded file paths & static selectors",
+        "sub": "One tiny UI update breaks everything",
+        "icon": "alert",
+        "pose": "point",
+        "narration": "Trap one: hard-coding paths and brittle selectors. The moment a button moves or a title changes, your bot panics."
+      },
+      {
+        "kicker": "TRAP 02",
+        "headline": "No Try Catch around risky steps",
+        "sub": "One missing file kills the whole run",
+        "icon": "shield",
+        "pose": "think",
+        "narration": "Trap two: skipping Try Catch. Without error handling, one missing Excel file crashes the entire process."
+      },
+      {
+        "kicker": "TRAP 03",
+        "headline": "Using blind delays instead of smart waits",
+        "stat": "Fix all 3 = rock-solid bot",
+        "icon": "clock",
+        "pose": "excited",
+        "narration": "Trap three: guessing with fixed delays. Wait for real elements instead, and your bot becomes rock-solid. Save this for later!"
+      }
+    ]
+  }
+]
