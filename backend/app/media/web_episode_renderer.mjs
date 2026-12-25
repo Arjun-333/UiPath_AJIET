@@ -129,6 +129,7 @@ function buildHtml(cfg) {
     th,
     beats: cfg.beats || [],
     imgMap,
+    contentScale: Math.max(0.95, Math.min(1.16, Number((cfg.tuning && cfg.tuning.contentScale) || 1.0))),
   });
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
@@ -227,6 +228,41 @@ function buildHtml(cfg) {
     return (cut || t.slice(0, maxLen)) + '...';
   };
 
+  const highlightCode = (code, lang) => {
+    const s = escHtml(code || '');
+    if (lang === 'SQL') {
+      return s.replace(
+        /('[^']*')|\\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|AND|OR|ORDER BY|GROUP BY|JOIN|ON|AS|CREATE|TABLE)\\b|\\b(\\d+)\\b/gi,
+        (m, strLit, kw, num) => {
+          if (strLit) return '<span style="color:#34d399;">' + strLit + '</span>';
+          if (kw) return '<span style="color:#38bdf8;font-weight:900;">' + kw + '</span>';
+          if (num) return '<span style="color:#c4b5fd;">' + num + '</span>';
+          return m;
+        }
+      );
+    }
+    if (lang === 'SELECTOR') {
+      return s.replace(
+        /(&quot;[^&]*&quot;|'[^']*')|(&lt;\\/?[a-zA-Z0-9_-]+)|(\\b[a-zA-Z0-9_-]+)(=)/g,
+        (m, strLit, tag, attr, eq) => {
+          if (strLit) return '<span style="color:#34d399;">' + strLit + '</span>';
+          if (tag) return '<span style="color:#38bdf8;font-weight:900;">' + tag + '</span>';
+          if (attr) return '<span style="color:#fbbf24;">' + attr + '</span>' + eq;
+          return m;
+        }
+      );
+    }
+    return s.replace(
+      /("[^"]*"|'[^']*'|&quot;[^&]*&quot;)|(\\.\\w+\\(\\)|\\brow\\()|\\b(\\d+)\\b/g,
+      (m, strLit, call, num) => {
+        if (strLit) return '<span style="color:#34d399;">' + strLit + '</span>';
+        if (call) return '<span style="color:#38bdf8;font-weight:800;">' + call + '</span>';
+        if (num) return '<span style="color:#c4b5fd;">' + num + '</span>';
+        return m;
+      }
+    );
+  };
+
   function renderBeatMarkup(b) {
     const fg = b.envImagePath ? '#f8fafc' : TH.ink;
     const subFg = b.envImagePath ? '#e2e8f0' : TH.sub;
@@ -255,6 +291,27 @@ function buildHtml(cfg) {
         <div class="big-title" style="color:\${fg};font-size:66px;text-shadow:\${b.envImagePath?'0 6px 24px rgba(0,0,0,0.45)':'none'};">\${title}</div>
         <div id="anim_bar" style="height:8px;width:0%;max-width:460px;margin:0 auto 24px;border-radius:999px;background:linear-gradient(90deg,\${TH.accent},\${TH.accent2});"></div>
         <div style="font-size:26px;font-weight:600;color:\${subFg};max-width:960px;margin:0 auto;line-height:1.45;">\${escHtml(b.body || '')}</div>
+      </div>\`;
+    }
+
+    if (b.kind === 'code_block') {
+      const lang = escHtml(b.codeLang || 'CODE');
+      const codeHtml = highlightCode(b.codeLine || b.body || '', b.codeLang || 'EXPRESSION');
+      return \`<div style="display:flex;flex-direction:column;align-items:center;width:100%;">
+        <div class="h2" style="color:\${fg};">\${title}</div>
+        <div class="term" id="codeCard" style="width:1120px;border-color:\${TH.accent};">
+          <div class="term-head">
+            <div class="term-dots"><span style="background:#ef4444;"></span><span style="background:#f59e0b;"></span><span style="background:#22c55e;"></span></div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="padding:3px 12px;border-radius:999px;background:\${TH.tagBg};border:1px solid \${TH.accent};color:\${TH.accent};font-family:'Ubuntu Mono',monospace;font-size:12px;font-weight:900;letter-spacing:1px;">\${lang}</span>
+              \${ico('terminal', 14, '#94a3b8')}
+            </div>
+          </div>
+          <div class="term-body" style="min-height:132px;display:flex;align-items:center;justify-content:center;font-size:32px;padding:34px 38px;">
+            <div id="codeReveal" style="width:100%;text-align:left;overflow-wrap:anywhere;opacity:0;">\${codeHtml}</div>
+          </div>
+        </div>
+        <div style="margin-top:24px;font-size:23px;font-weight:600;color:\${subFg};max-width:980px;line-height:1.45;">\${escHtml(clipWords(b.body || '', 130))}</div>
       </div>\`;
     }
 
@@ -395,7 +452,8 @@ function buildHtml(cfg) {
       ottoP = clamp(Math.min(smoothstep((u - 0.10) / 0.10), 1 - smoothstep((u - 0.84) / 0.10)));
       shiftX = (ottoSide === 'right' ? -165 : 165) * ottoP;
     }
-    const scVal = 0.94 + ent * 0.06 - ottoP * 0.08;
+    const baseScale = DATA.contentScale || 1.0;
+    const scVal = (0.94 + ent * 0.06 - ottoP * 0.08) * baseScale;
     const slideY = (1 - ent) * 32;
     $('stageCanvas').style.opacity = (ent * exit).toFixed(3);
     $('stageCanvas').style.transform = \`translate(\${shiftX.toFixed(1)}px, \${slideY.toFixed(1)}px) scale(\${scVal.toFixed(4)})\`;
@@ -422,6 +480,18 @@ function buildHtml(cfg) {
       const al = $('anim_left'), ar = $('anim_right');
       if (al) al.style.transform = \`translateX(\${(-45 * (1 - easeOutCubic(tBeat / 0.55))).toFixed(1)}px)\`;
       if (ar) ar.style.transform = \`translateX(\${(45 * (1 - easeOutCubic(tBeat / 0.65))).toFixed(1)}px)\`;
+    } else if (b.kind === 'code_block') {
+      const cr = $('codeReveal');
+      if (cr) {
+        const rp = easeOutCubic(clamp((tBeat - 0.12) / 0.45));
+        cr.style.opacity = rp.toFixed(3);
+        cr.style.transform = \`translateY(\${((1 - rp) * 18).toFixed(1)}px)\`;
+      }
+      const cc = $('codeCard');
+      if (cc) {
+        const pop = easeOutBack(clamp(tBeat / 0.42));
+        cc.style.transform = \`scale(\${(0.95 + pop * 0.05).toFixed(4)})\`;
+      }
     } else if (b.kind === 'kinetic_callout') {
       const ab = $('anim_bar');
       if (ab) ab.style.width = (easeOutCubic(clamp((tBeat - 0.15) / 0.65)) * 100).toFixed(1) + '%';
@@ -549,4 +619,4 @@ if (workers === 1) {
 }
 
 await browser.close();
-console.log(JSON.stringify({ ok: true, frames: totalFrames, totalDur, workers, beats: (cfg.beats || []).length, engine: 'v4_turbo', outputVideoPath }));
+console.log(JSON.stringify({ ok: true, frames: totalFrames, totalDur, workers, beats: (cfg.beats || []).length, engine: 'v5_critic_tuned', outputVideoPath }));

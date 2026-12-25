@@ -25,11 +25,19 @@ from typing import Any, Dict, List, Optional
 from backend.app.config import ASSETS_DIR, BASE_DIR, FFMPEG_PATH, PROJECTS_DIR
 from backend.app.media.audio_bed import generate_ambient_bed, mix_sfx_cues_into_bed
 from backend.app.media.bumper_utils import DEFAULT_INTRO_MP4, DEFAULT_OUTRO_MP4, attach_intro_outro
+from backend.app.media.post_render_critic import (
+    audit_and_refine_beats,
+    extract_code_snippet,
+    load_engine_tuning,
+    run_post_render_critic,
+    strip_dangling_tail,
+)
 from backend.app.media.subtitle_generator import SubtitleGenerator
 from backend.app.media.tts_engine import TTSEngine, apply_vocal_warmth_master
 from backend.app.media.vibe_presets import get_vibe_preset, write_project_progress
+from backend.app.media.video_qa import VideoQAService
 
-ENGINE_VERSION = "v3_word_synced"
+ENGINE_VERSION = "v5_critic_tuned"
 MAX_PARALLEL_RENDERS = 2
 _RENDER_SEMAPHORE: Optional[asyncio.Semaphore] = None
 _ACTIVE_JOBS: Dict[str, str] = {}
@@ -117,7 +125,12 @@ def _discover_env_images(project_id: str = "", reserve_count: int = 0) -> List[P
 
     rng = random.Random(project_id or "default")
     tie = {p.name: rng.random() for p in candidates}
-    candidates.sort(key=lambda p: (int((history.get(p.name) or {}).get("count", 0)), tie[p.name]))
+    signage_heavy = {"s2_hq_platform.jpg", "s4_publish_bridge.jpg"}
+    candidates.sort(key=lambda p: (
+        1 if p.name in signage_heavy else 0,
+        int((history.get(p.name) or {}).get("count", 0)),
+        tie[p.name],
+    ))
 
     if project_id and reserve_count > 0:
         for p in candidates[:min(reserve_count, len(candidates))]:
@@ -171,15 +184,13 @@ def _clip_words(text: str, max_len: int = 86) -> str:
 
 
 def _clean_headline(text: str, max_words: int = 6) -> str:
-    stop = {"the", "and", "or", "to", "of", "in", "a", "an", "for", "with", "from", "that", "this", "is", "are", "on", "at", "by", "as", "into", "we", "our", "it", "can", "will", "not", "be", "have", "has", "also"}
     words = [w.strip(".,;:!?") for w in (text or "").split() if w.strip(".,;:!?")]
     words = words[:max_words]
-    while len(words) > 2 and words[-1].lower() in stop:
-        words.pop()
-    return " ".join(words) or "Key Concept"
+    cleaned = strip_dangling_tail(" ".join(words), min_words=2)
+    return cleaned or "Key Concept"
 
 
-def _extract_topic_keywords(scenes: List[Dict[str, Any]], max_items: int = 4) -> List[str]:
+def _extract_topic_keywords(scenes: List[Dict[str, Any]], max_items: int = 4, max_len: int = 32) -> List[str]:
     """Pulls clean concise topic labels from scene titles (never raw intro sentences!)."""
     out: List[str] = []
     skip = {"introduction", "recap", "conclusion", "recap and conclusion", "overview"}
@@ -188,7 +199,7 @@ def _extract_topic_keywords(scenes: List[Dict[str, Any]], max_items: int = 4) ->
         raw = re.sub(r"^(Understanding|Practical Demonstration:?|Building a Practical|Getting Started with)\s+", "", raw, flags=re.IGNORECASE).strip()
         if not raw or raw.lower() in skip:
             continue
-        short = _clip_words(_clean_headline(raw, 3), 26).rstrip(".")
+        short = strip_dangling_tail(_clip_words(_clean_headline(raw, 4), max_len).rstrip("."), min_words=1)
         if short and short not in out:
             out.append(short)
         if len(out) >= max_items:
@@ -243,10 +254,11 @@ def build_dynamic_beats_for_scene(
     prev_kind: str,
     word_timings: Optional[List[Dict[str, Any]]] = None,
     hero_keywords: Optional[List[str]] = None,
+    beat_target_sec: float = 6.4,
 ) -> tuple[List[Dict[str, Any]], int, str]:
-    """Splits a scene into punchy 5-8s dynamic beats aligned to real TTS word_timings."""
+    """Splits a scene into punchy dynamic beats aligned to real TTS word_timings."""
     chunks = _split_chunks(narration)
-    n_beats = max(2, min(len(chunks), max(2, int(round(dur_sec / 6.8)))))
+    n_beats = max(2, min(len(chunks), max(2, int(round(dur_sec / max(4.5, beat_target_sec))))))
     grouped: List[str] = []
     step = len(chunks) / float(n_beats)
     for i in range(n_beats):
@@ -298,6 +310,7 @@ def build_dynamic_beats_for_scene(
         show_otto = (bi == n_beats - 1 and scene_idx % 2 == 1) or (scene_idx == total_scenes - 1 and bi == n_beats - 1)
         otto_tip = (f"Pro tip: {_clip_words(src_clauses[0], 58)}!" if show_otto and src_clauses else ("Great job completing this tutorial!" if show_otto else ""))
 
+        code_snip = extract_code_snippet(txt)
         beats.append({
             "kind": kind,
             "start": round(b_start, 3),
@@ -306,7 +319,10 @@ def build_dynamic_beats_for_scene(
             "chapter": f"Scene {scene_idx + 1} • {clean_sc_title}",
             "headline": headline,
             "body": _clip_words(txt, 138),
-            "codeLine": f'{_clean_headline(clean_sc_title, 2).replace(" ", "")}("{_clean_headline(src_clauses[0] if src_clauses else txt, 3)}")',
+            "rawNarration": txt,
+            "codeSnippet": code_snip,
+            "codeLang": code_snip["lang"] if code_snip else "WORKFLOW",
+            "codeLine": code_snip["code"] if code_snip else _clip_words(src_clauses[0] if src_clauses else clean_sc_title, 54),
             "items": items,
             "keywords": hero_keywords or [] if kind == "hero_env" else [],
             "highlights": hero_keywords[:3] if (kind == "hero_env" and hero_keywords) else [],
@@ -337,9 +353,11 @@ def _run_pipeline_sync(
     if not raw_scenes:
         raise ValueError("No scenes found in script.")
 
+    pipeline_t0 = time.monotonic()
+    tuning = load_engine_tuning()
     n = len(raw_scenes)
     env_pool = _discover_env_images(project_id=project_id, reserve_count=n)
-    hero_keywords = _extract_topic_keywords(raw_scenes, max_items=4)
+    hero_keywords = _extract_topic_keywords(raw_scenes, max_items=4, max_len=int(tuning.get("hero_chip_max_len", 32)))
     tts = TTSEngine(
         voice=voice or DEFAULT_SERIES_VOICE,
         rate=DEFAULT_SERIES_RATE,
@@ -410,6 +428,7 @@ def _run_pipeline_sync(
         sc_beats, env_cursor, prev_kind = build_dynamic_beats_for_scene(
             idx, n, sc_title, narration, cursor, d, env_pool, env_cursor, prev_kind,
             word_timings=merged_t, hero_keywords=hero_keywords,
+            beat_target_sec=float(tuning.get("beat_target_sec", 6.4)),
         )
         all_beats.extend(sc_beats)
         # Subtle transition SFX on beat cuts (capped for clean pacing)
@@ -476,7 +495,8 @@ def _run_pipeline_sync(
     subprocess.run([FFMPEG_PATH, "-y", "-i", str(mpre), "-af", af, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(mm)],
                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    write_project_progress(project_id, 55.0, "render", f"Rendering {len(all_beats)} dynamic beats ({vibe['label']} + Otto)...", status="running")
+    all_beats, pre_audit = audit_and_refine_beats(all_beats)
+    write_project_progress(project_id, 55.0, "render", f"Rendering {len(all_beats)} dynamic beats ({vibe['label']} + Otto, {ENGINE_VERSION})...", status="running")
     silent = tmp_dir / "silent.mp4"
     cfg = tmp_dir / "cfg.json"
     cfg.write_text(json.dumps({
@@ -489,6 +509,10 @@ def _run_pipeline_sync(
         "totalDur": round(total_body, 2),
         "renderFps": 20,
         "outFps": 30,
+        "workers": int(tuning.get("max_render_workers", 3)),
+        "tuning": {
+            "contentScale": float(tuning.get("content_scale", 1.0)),
+        },
     }), encoding="utf-8")
     node_bin = shutil.which("node") or "node"
     subprocess.run([node_bin, str(WEB_RENDERER_MJS), str(cfg)], check=True)
@@ -516,6 +540,23 @@ def _run_pipeline_sync(
         shutil.move(str(body_mp4), str(master_mp4))
 
     shutil.rmtree(tmp_dir, ignore_errors=True)
+    elapsed_sec = time.monotonic() - pipeline_t0
+    critic_report = run_post_render_critic(
+        project_id=project_id,
+        video_path=master_mp4,
+        pre_audit=pre_audit,
+        elapsed_sec=elapsed_sec,
+        vibe_id=vibe["id"],
+        beat_count=len(all_beats),
+        qa_service=VideoQAService(),
+    )
+    critic_summary = {
+        "decode_ok": critic_report["decode_ok"],
+        "avg_fill_ratio": critic_report["avg_fill_ratio"],
+        "auto_adjustments": critic_report["auto_adjustments_applied"],
+        "pre_audit": critic_report["pre_render_audit"],
+        "report_path": str(master_mp4.parent / "post_render_report.json"),
+    }
     download_name = _safe_filename(title, project_id)
     size_mb = round(master_mp4.stat().st_size / 1048576, 2)
     write_project_progress(
@@ -533,9 +574,16 @@ def _run_pipeline_sync(
             "engine_version": ENGINE_VERSION,
             "vibe": vibe["id"],
             "vibe_label": vibe["label"],
+            "critic_summary": critic_summary,
         },
     )
-    return {"master_16x9": str(master_mp4), "download_url": f"/api/projects/{project_id}/download", "size_mb": size_mb, "beat_count": len(all_beats)}
+    return {
+        "master_16x9": str(master_mp4),
+        "download_url": f"/api/projects/{project_id}/download",
+        "size_mb": size_mb,
+        "beat_count": len(all_beats),
+        "critic_summary": critic_summary,
+    }
 
 
 async def run_web_production_job(
