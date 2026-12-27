@@ -87,17 +87,27 @@ def _write_story_sfx(
             phase = 2 * np.pi * np.cumsum(freq) / sr
             buf[ti:ti + tl] += 0.30 * np.sin(phase) * np.exp(-tt * 14.0)
 
+    # Dramatic riser right before counter_win payoff
+    for cs, _cd in (counter_windows or []):
+        rs_t = max(0.0, cs - 0.55)
+        ri, rl = int(rs_t * sr), int(0.55 * sr)
+        if 0 <= ri and ri + rl < n:
+            tt = np.linspace(0, 0.55, rl, endpoint=False)
+            freq = 220.0 * (2.6 ** (tt / 0.55))
+            phase = 2 * np.pi * np.cumsum(freq) / sr
+            buf[ri:ri + rl] += 0.14 * np.sin(phase) * (tt / 0.55) ** 1.4
+
     # Rapid ascending ticks while counter_win climbs
     for cs, cd in (counter_windows or []):
         tick_span = min(3.2, max(0.8, cd * 0.72))
-        num_ticks = 12
+        num_ticks = 14
         for k_i in range(num_ticks):
-            tk = cs + 0.12 + (k_i / num_ticks) * tick_span
+            tk = cs + 0.10 + (k_i / num_ticks) * tick_span
             ti, tl = int(tk * sr), int(0.045 * sr)
             if 0 <= ti and ti + tl < n:
                 tt = np.linspace(0, 0.045, tl, endpoint=False)
-                f_hz = 740.0 + k_i * 52.0
-                buf[ti:ti + tl] += 0.095 * np.sin(2 * np.pi * f_hz * tt) * np.exp(-tt * 75.0)
+                f_hz = 740.0 + k_i * 58.0
+                buf[ti:ti + tl] += 0.11 * np.sin(2 * np.pi * f_hz * tt) * np.exp(-tt * 72.0)
 
     # Crisp confetti pop burst
     for pt in (pop_times or []):
@@ -126,6 +136,52 @@ def _write_story_sfx(
         ww.writeframes(np.stack([pcm, pcm], axis=1).reshape(-1).tobytes())
 
 
+def _scene_prosody(card_type: str, stressed: bool, base_rate: str, base_pitch: str) -> tuple[str, str]:
+    """Vary speed & pitch by story beat so narration feels alive and human, never flat."""
+    def _add_pct(val: str, delta: int) -> str:
+        try:
+            n = int(val.replace("%", "").replace("+", ""))
+        except Exception:
+            n = 4
+        r = max(-6, min(14, n + delta))
+        return f"+{r}%" if r >= 0 else f"{r}%"
+
+    def _add_hz(val: str, delta: int) -> str:
+        try:
+            n = int(val.lower().replace("hz", "").replace("+", ""))
+        except Exception:
+            n = 0
+        r = max(-6, min(8, n + delta))
+        return f"+{r}Hz" if r >= 0 else f"{r}Hz"
+
+    if card_type == "hook":
+        return (_add_pct(base_rate, 3), _add_hz(base_pitch, 2))
+    if card_type in ("ledger_error", "alert_row") or stressed:
+        return (_add_pct(base_rate, 4), _add_hz(base_pitch, 1))
+    if card_type == "auto_fix":
+        # Slightly slower & neutral for crystal-clear comprehension
+        return (_add_pct(base_rate, -3), _add_hz(base_pitch, 0))
+    if card_type == "counter_win":
+        return (_add_pct(base_rate, 2), _add_hz(base_pitch, 3))
+    if card_type == "cliffhanger":
+        return (_add_pct(base_rate, -4), _add_hz(base_pitch, -2))
+    if card_type == "moral":
+        return (_add_pct(base_rate, -3), _add_hz(base_pitch, 1))
+    return (base_rate, base_pitch)
+
+
+# Single crystal-clear phone-speaker studio vocal chain (no muddy double-EQ!)
+REEL_STUDIO_VOCAL_AF = (
+    "highpass=f=95,"
+    "equalizer=f=230:width_type=o:width=1.4:g=-1.2,"
+    "equalizer=f=3200:width_type=o:width=1.3:g=2.6,"
+    "equalizer=f=6800:width_type=o:width=1.6:g=-1.5,"
+    "highshelf=f=10500:g=1.8,"
+    "acompressor=threshold=-18dB:ratio=2.8:attack=12:release=110:makeup=2.2dB,"
+    "aecho=0.88:0.86:14:0.045"
+)
+
+
 def _speaker_voice_profile(
     speaker: str,
     characters: List[Dict[str, Any]],
@@ -133,15 +189,14 @@ def _speaker_voice_profile(
     base_rate: str,
     base_pitch: str,
 ) -> tuple[str, str, str]:
-    """Return (voice, rate, pitch) for multi-voice storytelling — 100% free Edge TTS."""
+    """Return (voice, rate, pitch) for multi-voice storytelling — newest conversational Edge TTS."""
     if speaker == "otto":
-        return ("en-US-BrianMultilingualNeural", "+8%", "+4Hz")
+        return ("en-US-BrianMultilingualNeural", "+5%", "+3Hz")
     if speaker == "b" and len(characters) > 1:
-        b_voice = characters[1].get("default_voice") or fallback_voice
-        # If both characters share Ava (e.g. Iffah & Jiya), differentiate tone subtly via pitch/rate
+        b_voice = characters[1].get("default_voice") or "en-US-EmmaMultilingualNeural"
         if b_voice == fallback_voice:
-            return (b_voice, "+9%", "+5Hz")
-        return (b_voice, "+7%", "+2Hz")
+            return ("en-US-EmmaMultilingualNeural", "+5%", "+2Hz")
+        return (b_voice, "+5%", "+1Hz")
     return (fallback_voice, base_rate, base_pitch)
 
 
@@ -176,9 +231,10 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
         nar = sc["narration"]
         spk = sc.get("speaker", "a")
         sv, sr_rate, sp = _speaker_voice_profile(spk, characters, voice, base_rate, base_pitch)
+        sr_rate, sp = _scene_prosody(sc.get("cardType", ""), bool(sc.get("stressed")), sr_rate, sp)
         if sv not in voices_used:
             voices_used.append(sv)
-        rm, ww, pw = tmp / f"s{i}.mp3", tmp / f"s{i}_w.wav", tmp / f"s{i}.wav"
+        rm, pw = tmp / f"s{i}.mp3", tmp / f"s{i}.wav"
         timings = None
         for att in range(4):
             use_v, use_r, use_p = (sv, sr_rate, sp) if att < 2 else (voice, base_rate, base_pitch)
@@ -191,11 +247,12 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
                 if att == 3:
                     raise
                 time.sleep(2.0 * (att + 1))
-        apply_vocal_warmth_master(rm, ww, sample_rate=48000)
-        pause = float(sc.get("pause", 0.35 if i < len(spec["scenes"]) - 1 else 0.65))
+        ct_p = sc.get("cardType", "")
+        default_pause = 0.34 if ct_p in ("ledger_error", "alert_row", "cliffhanger") else (0.55 if i == len(spec["scenes"]) - 1 else 0.24)
+        pause = float(sc.get("pause", default_pause))
         subprocess.run(
-            [FFMPEG_PATH, "-y", "-i", str(ww),
-             "-af", f"equalizer=f=2400:width_type=o:width=1.4:g=1.4,highshelf=f=8500:g=1.5,apad=pad_dur={pause:.2f}",
+            [FFMPEG_PATH, "-y", "-i", str(rm),
+             "-af", f"{REEL_STUDIO_VOCAL_AF},apad=pad_dur={pause:.2f}",
              "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(pw)],
             check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
@@ -237,7 +294,7 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
 
     total = round(cursor, 2)
     ass_p = work / "subs.ass"
-    SubtitleGenerator.generate_ass(sub_scenes, ass_p, width=1080, height=1920, chunk_words=5, margin_v=205, font_size=50)
+    SubtitleGenerator.generate_ass(sub_scenes, ass_p, width=1080, height=1920, chunk_words=4, margin_v=215, font_size=54)
 
     vl = tmp / "vl.txt"
     vl.write_text("".join(f"file '{w.resolve()}'\n" for w in wavs), encoding="utf-8")
@@ -283,9 +340,9 @@ def render_story_reel(spec: Dict[str, Any]) -> Dict[str, Any]:
     fc = (
         f"[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=2[vm][vs];"
         f"[vs]apad=whole_dur={total:.3f}[vsp];"
-        f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.24,afade=t=in:st=0:d=0.4,afade=t=out:st={fs_t:.2f}:d=0.9[mp];"
-        f"[mp][vsp]sidechaincompress=threshold=0.025:ratio=6:attack=35:release=340[md];"
-        f"[2:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.35[sfx];"
+        f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.13,afade=t=in:st=0:d=0.4,afade=t=out:st={fs_t:.2f}:d=0.9[mp];"
+        f"[mp][vsp]sidechaincompress=threshold=0.020:ratio=8:attack=20:release=280[md];"
+        f"[2:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.44[sfx];"
         f"[vm][md][sfx]amix=inputs=3:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total:.3f},asetpts=N/SR/TB[aout]"
     )
     subprocess.run(

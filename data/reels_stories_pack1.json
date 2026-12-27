@@ -4,18 +4,18 @@
     "title": "Why One Laddoo Vendor Doubled His Profit",
     "badge": "REAL STORY",
     "showOtto": true,
-    "voice": "en-IN-PrabhatNeural",
-    "rate": "+6%",
+    "voice": "en-US-AndrewNeural",
+    "rate": "+4%",
     "music_mood": "corporate_warm",
     "characters": ["Fazil"],
     "caption": "Same street. Same golden laddoos. Fazil lost Rs 450 to notebook errors — then doubled his profit with automated billing!",
     "hashtags": ["#UiPath", "#RPA", "#Automation", "#SmallBusiness", "#TechStory", "#UiPathCommunityAJIET", "#Reels"],
     "scenes": [
-      {"world": "cartoon_street_dusk", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "REAL STORY", "kicker": "SAME STREET • SAME LADDOOS", "headline": "Why Fazil Doubled His Profit", "sub": "Manual notebook vs auto billing", "narration": "Same street. Same golden laddoos. Two vendors side by side... yet one of them doubled his profit in a single week!"},
-      {"world": "cartoon_street_dusk", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "MANUAL MISTAKE", "kicker": "PAPER NOTEBOOK", "stamp": "MISTAKE!", "lines": [["12 boxes x Rs 15", "Rs 160?"], ["Rush order +50", "Forgot!"], ["End of day", "-Rs 450"]], "narration": "Fazil tracked every order by hand in a paper notebook. Twelve boxes at fifteen rupees? He guessed one sixty... missed a rush order... and lost four hundred fifty rupees by night!"},
-      {"world": "cartoon_street_dusk", "fx": "none", "speaker": "otto", "cardType": "auto_fix", "topBadge": "OTTO'S FIX", "kicker": "AUTO BILLING • ZERO ERRORS", "headline": "Exact Totals in One Tap", "lines": [["12 x Rs 15", "= Rs 180", "#34d399"], ["50 Boxes", "= Rs 750", "#38bdf8"], ["Auto Total", "100% Exact", "#6ee7b7"]], "narration": "Then Otto showed him a tiny automated billing workflow. Twelve times fifteen? One eighty every single time. Fifty boxes? Instant total, zero math mistakes!"},
-      {"world": "cartoon_shop_morning", "fx": "coins", "flash": true, "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "PROFIT JUMP", "kicker": "EVENING PROFIT", "prefix": "Rs ", "targetNum": 2800, "suffix": "", "sub": "Zero mistakes • Faster line • Happy customers", "narration": "The very next evening, the line moved twice as fast, every rupee matched... and Fazil pocketed two thousand eight hundred rupees in clean profit!"},
-      {"world": "cartoon_shop_morning", "fx": "confetti", "speaker": "otto", "cheer": true, "cardType": "moral", "kicker": "THE LESSON", "headline": "Smart Automation Saves Money", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Moral of the story? Stop losing money to manual errors. Follow UiPath Community AJIET for your timely dose of knowledge!"}
+      {"world": "cartoon_street_dusk", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "REAL STORY", "kicker": "SAME STREET • SAME LADDOOS", "headline": "Why Fazil Doubled His Profit", "sub": "Manual notebook vs auto billing", "narration": "Same street. Same golden laddoos. Two stalls side by side... yet Fazil doubled his profit in just one week. Here's how!"},
+      {"world": "cartoon_street_dusk", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "MANUAL MISTAKE", "kicker": "PAPER NOTEBOOK", "stamp": "MISTAKE!", "lines": [["12 boxes x Rs 15", "Rs 160?"], ["Rush order +50", "Forgot!"], ["End of day", "-Rs 450"]], "narration": "He was writing every bill in a soggy paper notebook. Twelve boxes at fifteen rupees? He guessed one sixty! Missed a rush order... and boom — four fifty gone by closing time."},
+      {"world": "cartoon_street_dusk", "fx": "none", "speaker": "otto", "cardType": "auto_fix", "topBadge": "OTTO'S FIX", "kicker": "AUTO BILLING • ZERO ERRORS", "headline": "Exact Totals in One Tap", "lines": [["12 x Rs 15", "= Rs 180", "#34d399"], ["50 Boxes", "= Rs 750", "#38bdf8"], ["Auto Total", "100% Exact", "#6ee7b7"]], "narration": "So Otto set up a tiny one-tap billing workflow for him. Twelve times fifteen? One eighty, every single time. Fifty boxes? Instant total. Zero guesswork!"},
+      {"world": "cartoon_shop_morning", "fx": "coins", "flash": true, "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "PROFIT JUMP", "kicker": "EVENING PROFIT", "prefix": "Rs ", "targetNum": 2800, "suffix": "", "sub": "Zero mistakes • Faster line • Happy customers", "narration": "Next evening, his line moved twice as fast, every rupee matched... and Fazil took home two thousand eight hundred rupees clean!"},
+      {"world": "cartoon_shop_morning", "fx": "confetti", "speaker": "otto", "cheer": true, "cardType": "moral", "kicker": "THE LESSON", "headline": "Smart Automation Saves Money", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Seriously, don't let tiny math mistakes eat your hard work. Follow UiPath Community AJIET for your timely dose of knowledge!"}
     ]
   },
   {
@@ -23,18 +23,18 @@
     "title": "How One Chai Stall Served 300 Cups Without Losing a Rupee",
     "badge": "REAL STORY",
     "showOtto": false,
-    "voice": "en-IN-PrabhatNeural",
-    "rate": "+6%",
+    "voice": "en-US-AndrewNeural",
+    "rate": "+4%",
     "music_mood": "corporate_warm",
     "characters": ["Kiran"],
     "caption": "Morning rush hour at Kiran's chai stall: 15 orders yelled at once, UPI pings everywhere. A tiny automation saved every rupee.",
     "hashtags": ["#UiPath", "#RPA", "#Automation", "#ChaiStall", "#SmallBusiness", "#UiPathCommunityAJIET", "#Reels"],
     "scenes": [
-      {"world": "cartoon_chai_stall", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "MORNING RUSH", "kicker": "EVERYDAY AUTOMATION", "headline": "300 Cups. Zero Missed Rupees.", "sub": "How Kiran tamed morning chai chaos", "narration": "Every morning at eight, fifteen students crowd Kiran's chai stall yelling two cutting chai, one bun maska, one ginger tea!"},
-      {"world": "cartoon_chai_stall", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "MANUAL MESS", "kicker": "UPI + CASH CONFUSION", "stamp": "MISSED!", "lines": [["Paid UPI?", "Check later"], ["Who took 3 cups?", "Forgot!"], ["Daily leak", "-Rs 380"]], "narration": "With steam rising and phones buzzing, Kiran kept forgetting who paid UPI and who paid cash — quietly losing nearly four hundred rupees a day."},
-      {"world": "cartoon_shop_morning", "fx": "none", "flash": true, "speaker": "a", "cardType": "auto_fix", "topBadge": "SMART WATCHER", "kicker": "AUTO UPI LOG", "headline": "Every Ping Logged in Real Time", "lines": [["UPI Alert Read", "Auto", "#34d399"], ["Added to Sheet", "Instant", "#38bdf8"], ["Daily Total", "100% Exact", "#6ee7b7"]], "narration": "So Kiran set up a simple watcher that reads each payment alert, logs the exact cup count into a sheet, and balances the day automatically."},
-      {"world": "cartoon_shop_morning", "fx": "coins", "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "PAYOFF", "kicker": "CUPS TRACKED CLEANLY", "prefix": "", "targetNum": 300, "suffix": " Cups", "sub": "Zero missed payments • Faster line", "narration": "The next morning, three hundred cups went out, every single rupee matched, and Kiran actually smiled before noon!"},
-      {"world": "cartoon_shop_morning", "fx": "confetti", "speaker": "a", "cheer": true, "cardType": "moral", "kicker": "THE LESSON", "headline": "Let Bots Count. You Make Chai.", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Let bots do the counting while you focus on what matters. Follow UiPath Community AJIET for your timely dose of knowledge!"}
+      {"world": "cartoon_chai_stall", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "MORNING RUSH", "kicker": "EVERYDAY AUTOMATION", "headline": "300 Cups. Zero Missed Rupees.", "sub": "How Kiran tamed morning chai chaos", "narration": "Picture this. Eight AM rush hour! Fifteen students yelling — two cutting chai, one bun maska, one ginger tea — all at once!"},
+      {"world": "cartoon_chai_stall", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "MANUAL MESS", "kicker": "UPI + CASH CONFUSION", "stamp": "MISSED!", "lines": [["Paid UPI?", "Check later"], ["Who took 3 cups?", "Forgot!"], ["Daily leak", "-Rs 380"]], "narration": "Steam's flying, phones keep pinging, and Kiran completely loses track of who paid UPI and who paid cash. Quietly leaking nearly four hundred rupees... every single day."},
+      {"world": "cartoon_shop_morning", "fx": "none", "flash": true, "speaker": "a", "cardType": "auto_fix", "topBadge": "SMART WATCHER", "kicker": "AUTO UPI LOG", "headline": "Every Ping Logged in Real Time", "lines": [["UPI Alert Read", "Auto", "#34d399"], ["Added to Sheet", "Instant", "#38bdf8"], ["Daily Total", "100% Exact", "#6ee7b7"]], "narration": "So he built a simple watcher. Every time a payment alert hits, it grabs the amount, logs the cup count in a sheet, and balances his day automatically."},
+      {"world": "cartoon_shop_morning", "fx": "coins", "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "PAYOFF", "kicker": "CUPS TRACKED CLEANLY", "prefix": "", "targetNum": 300, "suffix": " Cups", "sub": "Zero missed payments • Faster line", "narration": "The very next morning? Three hundred cups served, every single rupee matched, and Kiran finally smiled before lunch!"},
+      {"world": "cartoon_shop_morning", "fx": "confetti", "speaker": "a", "cheer": true, "cardType": "moral", "kicker": "THE LESSON", "headline": "Let Bots Count. You Make Chai.", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Let the bots do the counting while you do what you love. Follow UiPath Community AJIET for your timely dose of knowledge!"}
     ]
   },
   {
@@ -43,17 +43,17 @@
     "badge": "SMART BIZ",
     "showOtto": false,
     "voice": "en-US-AvaMultilingualNeural",
-    "rate": "+6%",
+    "rate": "+4%",
     "music_mood": "calm_acoustic",
     "characters": ["Meera"],
     "caption": "Guessing how many cakes to bake every Sunday wasted money. Meera automated a 6 AM daily forecast report instead.",
     "hashtags": ["#UiPath", "#ExcelAutomation", "#RPA", "#BakeryStory", "#UiPathCommunityAJIET", "#Reels"],
     "scenes": [
-      {"world": "cartoon_bakery_street", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "REAL STORY", "kicker": "ZERO FOOD WASTE", "headline": "Fresh Cakes. Zero Leftovers.", "sub": "How Meera stopped guessing orders", "narration": "Every Sunday, Meera faced the same headache at her bakery: bake too few cakes and lose sales, or bake too many and throw fresh boxes away."},
-      {"world": "cartoon_bakery_street", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "GUESSWORK", "kicker": "PAPER ESTIMATES", "stamp": "WASTED!", "lines": [["Baked today", "60 boxes"], ["Sold by 8 PM", "41 boxes"], ["Leftover loss", "-Rs 1,200"]], "narration": "Checking old paper bills by hand took an hour every night, so she kept guessing — and nineteen fresh boxes sat unsold."},
-      {"world": "cartoon_tech_sunrise", "fx": "none", "flash": true, "speaker": "a", "cardType": "auto_fix", "topBadge": "6 AM REPORT", "kicker": "EXCEL + EMAIL BOT", "headline": "Exact Bake List Before Sunrise", "lines": [["Reads 7-Day Sales", "Auto", "#34d399"], ["Spots Rainy Days", "Smart", "#38bdf8"], ["Emails Meera 6 AM", "On Time", "#fbbf24"]], "narration": "She built a tiny Excel and email bot that reads last week's sales, averages demand, and emails her exact baking list every morning at six."},
-      {"world": "cartoon_bakery_street", "fx": "confetti", "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "SOLD OUT", "kicker": "WEEKLY WASTE CUT", "prefix": "", "targetNum": 95, "suffix": "% Less", "sub": "Happy customers • Full register", "narration": "Within two weeks, leftover waste dropped ninety-five percent and her evening display shelf sold out right on schedule!"},
-      {"world": "cartoon_bakery_street", "fx": "confetti", "speaker": "a", "cheer": true, "cardType": "moral", "kicker": "TAKEAWAY", "headline": "Data Beats Guesswork Every Time", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Data beats guesswork every single time. Follow UiPath Community AJIET for your timely dose of knowledge!"}
+      {"world": "cartoon_bakery_street", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "REAL STORY", "kicker": "ZERO FOOD WASTE", "headline": "Fresh Cakes. Zero Leftovers.", "sub": "How Meera stopped guessing orders", "narration": "Every Sunday, Meera faced the worst bakery nightmare. Bake too few? Lose customers. Bake too many? Throw fresh cakes straight into the bin."},
+      {"world": "cartoon_bakery_street", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "GUESSWORK", "kicker": "PAPER ESTIMATES", "stamp": "WASTED!", "lines": [["Baked today", "60 boxes"], ["Sold by 8 PM", "41 boxes"], ["Leftover loss", "-Rs 1,200"]], "narration": "Flipping through old paper bills took an hour every night, so she just guessed... and nineteen fresh cake boxes went unsold. Twelve hundred rupees, wasted."},
+      {"world": "cartoon_tech_sunrise", "fx": "none", "flash": true, "speaker": "a", "cardType": "auto_fix", "topBadge": "6 AM REPORT", "kicker": "EXCEL + EMAIL BOT", "headline": "Exact Bake List Before Sunrise", "lines": [["Reads 7-Day Sales", "Auto", "#34d399"], ["Spots Rainy Days", "Smart", "#38bdf8"], ["Emails Meera 6 AM", "On Time", "#fbbf24"]], "narration": "Then she tried a tiny Excel and email bot. It checks last week's sales, averages real demand, and emails her exact baking list at six AM sharp."},
+      {"world": "cartoon_bakery_street", "fx": "confetti", "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "SOLD OUT", "kicker": "WEEKLY WASTE CUT", "prefix": "", "targetNum": 95, "suffix": "% Less", "sub": "Happy customers • Full register", "narration": "Two weeks later? Waste crashed by ninety-five percent... and her evening shelf sold out right on schedule!"},
+      {"world": "cartoon_bakery_street", "fx": "confetti", "speaker": "a", "cheer": true, "cardType": "moral", "kicker": "TAKEAWAY", "headline": "Data Beats Guesswork Every Time", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Honestly, data beats guesswork every single time. Follow UiPath Community AJIET for your timely dose of knowledge!"}
     ]
   },
   {
@@ -62,16 +62,16 @@
     "badge": "PART 1",
     "showOtto": false,
     "voice": "en-US-AvaMultilingualNeural",
-    "rate": "+5%",
+    "rate": "+3%",
     "music_mood": "neural_ambient",
     "characters": ["Iffah", "Jiya"],
     "caption": "400 students registered in 2 hours. At 11:45 PM, their ticket bot crashed on Row 212! Follow for Part 2.",
     "hashtags": ["#UiPath", "#RPA", "#CollegeFest", "#TechStory", "#Part1", "#UiPathCommunityAJIET", "#Reels"],
     "scenes": [
-      {"world": "cartoon_dorm_night", "fx": "rain", "speaker": "a", "cardType": "hook", "topBadge": "PART 1 • NIGHT", "kicker": "AJIET TECH FEST", "headline": "400 Tickets. One Night Left.", "sub": "Iffah & Jiya race the clock", "narration": "It is eleven PM the night before college fest. Four hundred students just registered — and Iffah and Jiya still have to email every single QR ticket."},
-      {"world": "cartoon_dorm_night", "fx": "rain", "speaker": "b", "cardType": "auto_fix", "topBadge": "THE PLAN", "kicker": "RESCUE WORKFLOW", "headline": "One Bot Sends All 400 Tickets", "lines": [["Read Excel Form", "400 Rows", "#38bdf8"], ["Attach QR Badge", "Auto", "#34d399"], ["Email Student", "1 Click", "#fbbf24"]], "narration": "Instead of emailing all night, Jiya built a clean UiPath loop to read each row, attach the ticket, and send it straight out."},
-      {"world": "cartoon_dorm_night", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "alert_row", "topBadge": "ROW 212 CRASH", "kicker": "11:45 PM DISASTER", "headline": "STOP! BOT FAULTED!", "stamp": "CRASHED!", "lines": [["Sent so far", "211 / 400", "#fbbf24"], ["Failed at", "Row 212", "#f87171"], ["Error", "Invalid Email!", "#f87171"]], "narration": "Everything flew smoothly — ticket one, ticket fifty, ticket two hundred... and then at Row two twelve, the entire screen flashed red and froze!"},
-      {"world": "cartoon_dorm_night", "fx": "rain", "speaker": "b", "stressed": true, "cardType": "cliffhanger", "topBadge": "PART 2 NEXT", "kicker": "TO BE CONTINUED", "headline": "Wait for Part 2!", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "One hundred eighty-nine students still had no ticket, and doors opened in nine hours. Catch Part Two next, and follow UiPath Community AJIET for your timely dose of knowledge!"}
+      {"world": "cartoon_dorm_night", "fx": "rain", "speaker": "a", "cardType": "hook", "topBadge": "PART 1 • NIGHT", "kicker": "AJIET TECH FEST", "headline": "400 Tickets. One Night Left.", "sub": "Iffah & Jiya race the clock", "narration": "It's eleven PM, the night before college fest. Four hundred students just registered — and Iffah and Jiya still have to send every single QR ticket!"},
+      {"world": "cartoon_dorm_night", "fx": "rain", "speaker": "b", "cardType": "auto_fix", "topBadge": "THE PLAN", "kicker": "RESCUE WORKFLOW", "headline": "One Bot Sends All 400 Tickets", "lines": [["Read Excel Form", "400 Rows", "#38bdf8"], ["Attach QR Badge", "Auto", "#34d399"], ["Email Student", "1 Click", "#fbbf24"]], "narration": "No way we're emailing all night! So I built a quick UiPath loop to read each row, attach the ticket, and fire it straight out."},
+      {"world": "cartoon_dorm_night", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "alert_row", "topBadge": "ROW 212 CRASH", "kicker": "11:45 PM DISASTER", "headline": "STOP! BOT FAULTED!", "stamp": "CRASHED!", "lines": [["Sent so far", "211 / 400", "#fbbf24"], ["Failed at", "Row 212", "#f87171"], ["Error", "Invalid Email!", "#f87171"]], "narration": "And it flew! Ticket one... ticket fifty... ticket two hundred... Wait for it — at Row two twelve, the screen flashed bright red and totally froze!"},
+      {"world": "cartoon_dorm_night", "fx": "rain", "speaker": "b", "stressed": true, "cardType": "cliffhanger", "topBadge": "PART 2 NEXT", "kicker": "TO BE CONTINUED", "headline": "Wait for Part 2!", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "One hundred eighty-nine students had zero ticket, and doors opened in nine hours. Catch Part Two next — and follow UiPath Community AJIET for your timely dose of knowledge!"}
     ]
   },
   {
@@ -80,17 +80,17 @@
     "badge": "PART 2",
     "showOtto": true,
     "voice": "en-US-AvaMultilingualNeural",
-    "rate": "+5%",
+    "rate": "+3%",
     "music_mood": "upbeat_synth",
     "characters": ["Iffah", "Jiya"],
     "caption": "Part 2 of the College Fest crash! One sneaky space in Row 212 broke everything — Try Catch saved the whole auditorium.",
     "hashtags": ["#UiPath", "#TryCatch", "#RPA", "#CollegeFest", "#Part2", "#UiPathCommunityAJIET", "#Reels"],
     "scenes": [
-      {"world": "cartoon_dorm_night", "fx": "rain", "showOtto": false, "speaker": "a", "cardType": "hook", "topBadge": "PART 2 • SAVE", "kicker": "RECAP FROM PART 1", "headline": "Row 212 Broke Everything", "sub": "Iffah & Jiya spot the hidden bug", "narration": "Welcome back to Part Two! Four hundred fest tickets were stuck at Row two twelve — and the auditorium opened in nine hours."},
-      {"world": "cartoon_dorm_night", "fx": "rain", "showOtto": false, "speaker": "b", "sfx": "buzz", "cardType": "alert_row", "topBadge": "CULPRIT FOUND", "kicker": "TINY TYPO", "headline": "One Extra Space in Email!", "stamp": "FOUND!", "lines": [["Row 212 input", "rahul @ajiet.edu", "#fbbf24"], ["Why it crashed", "No Try Catch!", "#f87171"]], "narration": "Jiya zoomed in and laughed out loud. A single student had typed a space before the at sign — and without error handling, one bad row killed the whole run."},
-      {"world": "cartoon_tech_sunrise", "fx": "none", "flash": true, "showOtto": true, "speaker": "otto", "cardType": "auto_fix", "topBadge": "THE 1-LINE FIX", "kicker": "TRY CATCH + LOG", "headline": "Wrap Risky Steps in Try Catch", "lines": [["Try", "Send Ticket", "#34d399"], ["Catch", "Log & Skip Bad Row", "#fbbf24"], ["Result", "Never Stops!", "#38bdf8"]], "narration": "Otto wrapped the send step in Try Catch, logged the typo for manual review, and hit run again."},
-      {"world": "cartoon_tech_sunrise", "fx": "confetti", "showOtto": true, "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "FEST SAVED", "kicker": "TICKETS DELIVERED", "prefix": "", "targetNum": 399, "suffix": " / 400", "sub": "Row 212 flagged cleanly • Zero morning chaos", "narration": "By midnight, three hundred ninety-nine clean QR tickets landed in student inboxes, and Row two twelve got fixed in ten seconds!"},
-      {"world": "cartoon_tech_sunrise", "fx": "confetti", "showOtto": true, "speaker": "otto", "cheer": true, "cardType": "moral", "kicker": "GOLDEN RULE", "headline": "Always Wrap Loops in Try Catch", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "One tiny bug should never kill a whole workflow. Always use Try Catch, and follow UiPath Community AJIET for your timely dose of knowledge!"}
+      {"world": "cartoon_dorm_night", "fx": "rain", "showOtto": false, "speaker": "a", "cardType": "hook", "topBadge": "PART 2 • SAVE", "kicker": "RECAP FROM PART 1", "headline": "Row 212 Broke Everything", "sub": "Iffah & Jiya spot the hidden bug", "narration": "Welcome back to Part Two! Four hundred fest tickets were stuck dead at Row two twelve — and the auditorium opened in nine hours."},
+      {"world": "cartoon_dorm_night", "fx": "rain", "showOtto": false, "speaker": "b", "sfx": "buzz", "cardType": "alert_row", "topBadge": "CULPRIT FOUND", "kicker": "TINY TYPO", "headline": "One Extra Space in Email!", "stamp": "FOUND!", "lines": [["Row 212 input", "rahul @ajiet.edu", "#fbbf24"], ["Why it crashed", "No Try Catch!", "#f87171"]], "narration": "I zoomed in and actually laughed out loud! One student typed a tiny space before the at sign — and without error handling, that one row killed the whole run."},
+      {"world": "cartoon_tech_sunrise", "fx": "none", "flash": true, "showOtto": true, "speaker": "otto", "cardType": "auto_fix", "topBadge": "THE 1-LINE FIX", "kicker": "TRY CATCH + LOG", "headline": "Wrap Risky Steps in Try Catch", "lines": [["Try", "Send Ticket", "#34d399"], ["Catch", "Log & Skip Bad Row", "#fbbf24"], ["Result", "Never Stops!", "#38bdf8"]], "narration": "Easy fix! Wrap the send step inside Try Catch, log that bad row for later, and hit run again."},
+      {"world": "cartoon_tech_sunrise", "fx": "confetti", "showOtto": true, "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "FEST SAVED", "kicker": "TICKETS DELIVERED", "prefix": "", "targetNum": 399, "suffix": " / 400", "sub": "Row 212 flagged cleanly • Zero morning chaos", "narration": "By midnight, three hundred ninety-nine clean QR tickets landed in student inboxes! And Row two twelve? Fixed in ten seconds flat."},
+      {"world": "cartoon_tech_sunrise", "fx": "confetti", "showOtto": true, "speaker": "otto", "cheer": true, "cardType": "moral", "kicker": "GOLDEN RULE", "headline": "Always Wrap Loops in Try Catch", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "Never let one tiny bug crash your whole workflow. Use Try Catch — and follow UiPath Community AJIET for your timely dose of knowledge!"}
     ]
   },
   {
@@ -99,17 +99,17 @@
     "badge": "REAL STORY",
     "showOtto": false,
     "voice": "en-US-BrianMultilingualNeural",
-    "rate": "+6%",
+    "rate": "+4%",
     "music_mood": "tech_pulse",
     "characters": ["Suresh"],
     "caption": "80 students, one USB drive, and files all named final_NEW.pdf. See how Suresh automated exam-week printing cleanly!",
     "hashtags": ["#UiPath", "#FileAutomation", "#RPA", "#ExamWeek", "#UiPathCommunityAJIET", "#Reels"],
     "scenes": [
-      {"world": "cartoon_print_shop", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "EXAM WEEK", "kicker": "CAMPUS PRINT SHOP", "headline": "80 Students. One USB Drive.", "sub": "Every file named final_FINAL.pdf", "narration": "Exam week at the campus print shop is pure madness! Eighty students drop files on one USB drive — all named final, new, final dot PDF."},
-      {"world": "cartoon_print_shop", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "WRONG PRINTS", "kicker": "REPRINT CHAOS", "stamp": "TWICE!", "lines": [["Color vs B&W", "Mixed up!"], ["Copies needed", "2? Or 20?"], ["Paper wasted", "140 sheets"]], "narration": "Suresh printed the wrong file twice, mixed color with black and white, and watched a whole stack of paper go straight to waste."},
-      {"world": "cartoon_print_shop", "fx": "none", "flash": true, "speaker": "a", "cardType": "auto_fix", "topBadge": "SMART QUEUE", "kicker": "FOLDER WATCHER BOT", "headline": "Tags Route Every Print Automatically", "lines": [["Reads File Tag", "COLOR_2X", "#38bdf8"], ["Calculates Bill", "Exact Rs", "#34d399"], ["Moves to Done", "Zero Mixup", "#fbbf24"]], "narration": "So Suresh set up a folder watcher that reads simple tags like COLOR two-X, prints exact copies, calculates the bill, and archives every file."},
-      {"world": "cartoon_print_shop", "fx": "confetti", "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "ZERO REPRINTS", "kicker": "PAPERS SAVED", "prefix": "", "targetNum": 140, "suffix": " Sheets", "sub": "Calm queue • Faster checkout • Happy Suresh", "narration": "Zero reprints, one hundred forty sheets saved on day one, and Suresh finally finished his lunch while it was still warm!"},
-      {"world": "cartoon_print_shop", "fx": "confetti", "speaker": "a", "cheer": true, "cardType": "moral", "kicker": "REAL AUTOMATION", "headline": "Small Bots Fix Big Daily Chaos", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "You do not need giant systems to make a huge difference — small bots fix big daily chaos. Follow UiPath Community AJIET for your timely dose of knowledge!"}
+      {"world": "cartoon_print_shop", "fx": "none", "speaker": "a", "cardType": "hook", "topBadge": "EXAM WEEK", "kicker": "CAMPUS PRINT SHOP", "headline": "80 Students. One USB Drive.", "sub": "Every file named final_FINAL.pdf", "narration": "Exam week at the campus print shop? Pure chaos! Eighty students cramming onto one USB drive — and every single file is named final, new, final dot PDF!"},
+      {"world": "cartoon_print_shop", "fx": "panic", "speaker": "a", "stressed": true, "sfx": "buzz", "cardType": "ledger_error", "topBadge": "WRONG PRINTS", "kicker": "REPRINT CHAOS", "stamp": "TWICE!", "lines": [["Color vs B&W", "Mixed up!"], ["Copies needed", "2? Or 20?"], ["Paper wasted", "140 sheets"]], "narration": "Poor Suresh printed the wrong file twice, mixed up color with black and white, and watched a huge stack of crisp paper go straight into the trash."},
+      {"world": "cartoon_print_shop", "fx": "none", "flash": true, "speaker": "a", "cardType": "auto_fix", "topBadge": "SMART QUEUE", "kicker": "FOLDER WATCHER BOT", "headline": "Tags Route Every Print Automatically", "lines": [["Reads File Tag", "COLOR_2X", "#38bdf8"], ["Calculates Bill", "Exact Rs", "#34d399"], ["Moves to Done", "Zero Mixup", "#fbbf24"]], "narration": "So he set up a folder watcher. It spots simple tags like COLOR two-X, prints the exact copies, calculates the bill, and archives every file automatically."},
+      {"world": "cartoon_print_shop", "fx": "confetti", "speaker": "a", "cheer": true, "sfx": "ding", "cardType": "counter_win", "topBadge": "ZERO REPRINTS", "kicker": "PAPERS SAVED", "prefix": "", "targetNum": 140, "suffix": " Sheets", "sub": "Calm queue • Faster checkout • Happy Suresh", "narration": "Zero reprints, one hundred forty sheets saved on day one... and Suresh finally ate his lunch while it was still hot!"},
+      {"world": "cartoon_print_shop", "fx": "confetti", "speaker": "a", "cheer": true, "cardType": "moral", "kicker": "REAL AUTOMATION", "headline": "Small Bots Fix Big Daily Chaos", "sub": "Follow UiPath Community AJIET for your timely dose of knowledge", "narration": "You don't need giant systems to win big — small bots fix massive daily chaos. Follow UiPath Community AJIET for your timely dose of knowledge!"}
     ]
   }
 ]

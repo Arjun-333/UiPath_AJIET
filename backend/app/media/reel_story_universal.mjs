@@ -395,15 +395,15 @@ function buildHtml(cfg) {
   #charStage { position: absolute; inset: 0; z-index: 48; pointer-events: none; transform-origin: 540px 1200px; will-change: transform; }
   #vignette { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(10,8,20,0.40) 0%, rgba(10,8,20,0.06) 35%, rgba(10,8,20,0.18) 72%, rgba(8,8,16,0.72) 100%); }
   #moodTint { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; }
-  #rainLayer, #confettiLayer, #coinLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-  #rainLayer { z-index: 6; } #coinLayer, #confettiLayer { z-index: 32; }
+  #rainLayer, #confettiLayer, #coinLayer, #bokehLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #rainLayer { z-index: 6; } #bokehLayer { z-index: 5; } #coinLayer, #confettiLayer { z-index: 32; }
+  #speedLines { position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: 0; }
+  #shockRing { position: absolute; left: 540px; top: 430px; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 8px solid #ef4444; z-index: 38; pointer-events: none; opacity: 0; transform: scale(0.3); }
+  .bokeh { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(254,240,138,0.58) 0%, rgba(254,240,138,0.0) 72%); pointer-events: none; }
   .rain-drop { position: absolute; width: 3px; height: 52px; border-radius: 99px; background: linear-gradient(180deg, transparent, rgba(224,242,254,0.68)); }
   .coin, .conf { position: absolute; }
-  #flash { position: absolute; inset: 0; background: #fff9e6; opacity: 0; pointer-events: none; z-index: 90; }
-  .top-prog { position: absolute; top: 0; left: 0; height: 10px; width: 0%; background: linear-gradient(90deg, #fa5a1e, #fbbf24); z-index: 95; }
-  .topbar { position: absolute; top: 56px; left: 48px; right: 48px; display: flex; justify-content: flex-end; align-items: center; z-index: 70; }
-  .handle { padding: 10px 22px; border-radius: 999px; background: #0f172a; border: 2.5px solid rgba(255,255,255,0.45); font-size: 20px; font-weight: 800; color: #fff; }
   #cardSlot { position: absolute; left: 52px; right: 52px; top: 265px; z-index: 40; display: flex; flex-direction: column; align-items: center; }
+  #cardShimmer { position: absolute; top: 0; left: 0; right: 0; height: 7px; border-radius: 28px 28px 0 0; z-index: 42; pointer-events: none; opacity: 0; }
 
   .sc-card { width: 100%; border-radius: 28px; padding: 30px 32px; border: 4.5px solid #0f172a; box-shadow: 0 12px 0 rgba(15,23,42,0.35), 0 24px 48px rgba(0,0,0,0.42); position: relative; }
   .sc-dark { background: #0f172a; border-color: #38bdf8; }
@@ -416,6 +416,10 @@ function buildHtml(cfg) {
   .title-big { font-size: 54px; font-weight: 900; line-height: 1.07; }
   .line-row { font-size: 28px; font-weight: 800; padding: 14px 18px; border-radius: 14px; background: rgba(148,163,184,0.16); margin-top: 12px; display: flex; justify-content: space-between; gap: 12px; }
   .stamp { position: absolute; right: 20px; top: 14px; padding: 6px 18px; border: 4px solid #dc2626; border-radius: 12px; color: #dc2626; font-size: 24px; font-weight: 900; transform: rotate(-6deg); background: #fee2e2; }
+  #flash { position: absolute; inset: 0; background: #fff9e6; opacity: 0; pointer-events: none; z-index: 90; }
+  .top-prog { position: absolute; top: 0; left: 0; height: 10px; width: 0%; background: linear-gradient(90deg, #fa5a1e, #fbbf24); z-index: 95; }
+  .topbar { position: absolute; top: 56px; left: 48px; right: 48px; display: flex; justify-content: flex-end; align-items: center; z-index: 70; }
+  .handle { padding: 10px 22px; border-radius: 999px; background: #0f172a; border: 2.5px solid rgba(255,255,255,0.45); font-size: 20px; font-weight: 800; color: #fff; }
 
   #c0Dock { position: absolute; top: 960px; z-index: 48; pointer-events: none; transform-origin: 160px 260px; }
   #c1Dock { position: absolute; top: 968px; z-index: 47; pointer-events: none; transform-origin: 160px 260px; }
@@ -424,6 +428,19 @@ function buildHtml(cfg) {
     <div id="bgWrap">${worldHtml}</div>
     <div id="vignette"></div>
     <div id="moodTint"></div>
+    <div id="bokehLayer">${Array.from({length: 16}, (_, i) => {
+      const sz = 24 + (i % 4) * 18;
+      return `<div class="bokeh" id="bk_${i}" style="left:${(i * 71) % 1020 + 20}px;top:${(i * 137) % 1850}px;width:${sz}px;height:${sz}px;"></div>`;
+    }).join('')}</div>
+    <svg id="speedLines" viewBox="0 0 1080 1920" width="1080" height="1920">${Array.from({length: 22}, (_, i) => {
+      const ang = (i / 22) * Math.PI * 2;
+      const x1 = (540 + Math.cos(ang) * 420).toFixed(1);
+      const y1 = (900 + Math.sin(ang) * 520).toFixed(1);
+      const x2 = (540 + Math.cos(ang) * 1250).toFixed(1);
+      const y2 = (900 + Math.sin(ang) * 1450).toFixed(1);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fde047" stroke-width="${i % 3 === 0 ? 7 : 3.5}" stroke-linecap="round"/>`;
+    }).join('')}</svg>
+    <div id="shockRing"></div>
     <div id="rainLayer"></div>
     <div id="confettiLayer"></div>
     <div class="top-prog" id="prog"></div>
@@ -565,6 +582,57 @@ function buildHtml(cfg) {
       const sp = easeOutBack(clamp((lt - 0.35) / 0.24));
       st.style.opacity = clamp((lt - 0.32) / 0.12).toFixed(2);
       st.style.transform = \`rotate(-6deg) scale(\${(1.5 - 0.5*sp).toFixed(3)})\`;
+    }
+
+    // Attention FX: floating golden bokeh motes, radial speedlines & stamp shockwave ring!
+    for (let i = 0; i < 16; i++) {
+      const bk = $('bk_' + i);
+      if (bk) {
+        const by = 1980 - (((t * (28 + (i % 5) * 14) + i * 160) % 2100));
+        const bx = ((i * 71) % 1020 + 20) + Math.sin(t * (0.9 + (i % 3) * 0.4) + i) * 24;
+        bk.style.top = by.toFixed(0) + 'px';
+        bk.style.left = bx.toFixed(0) + 'px';
+        bk.style.opacity = (fx === 'rain' ? 0.12 : (0.28 + 0.18 * Math.sin(t * 2.1 + i))).toFixed(2);
+      }
+    }
+    const sl = $('speedLines');
+    const isBurstBeat = (s.cardType === 'hook' && lt < 1.55)
+      || ((s.cardType === 'ledger_error' || s.cardType === 'alert_row') && lt >= 0.30 && lt < 1.35)
+      || (s.cardType === 'counter_win' && lt < 1.4);
+    if (sl) {
+      const burstAlpha = isBurstBeat
+        ? (s.cardType === 'hook' ? (1 - lt / 1.55) * 0.34 : (s.cardType === 'counter_win' ? (1 - lt / 1.4) * 0.32 : Math.exp(-(lt - 0.30) * 2.8) * 0.42))
+        : 0;
+      sl.style.opacity = clamp(burstAlpha, 0, 0.5).toFixed(3);
+      sl.style.transform = \`scale(\${(1.0 + Math.sin(t * 14) * 0.03).toFixed(3)})\`;
+      const slCol = (s.cardType === 'ledger_error' || s.cardType === 'alert_row') ? '#f87171' : '#fde047';
+      if (sl.dataset.col !== slCol) {
+        sl.dataset.col = slCol;
+        sl.querySelectorAll('line').forEach(ln => ln.setAttribute('stroke', slCol));
+      }
+    }
+    const sr = $('shockRing');
+    if (sr) {
+      if ((s.cardType === 'ledger_error' || s.cardType === 'alert_row') && lt >= 0.33 && lt < 0.92) {
+        const spu = clamp((lt - 0.33) / 0.59);
+        sr.style.opacity = ((1 - spu) * 0.78).toFixed(3);
+        sr.style.transform = \`scale(\${(0.35 + easeOutCubic(spu) * 8.2).toFixed(2)})\`;
+        sr.style.borderColor = '#ef4444';
+      } else if (s.cardType === 'counter_win' && lt >= 0.05 && lt < 0.72) {
+        const spu = clamp((lt - 0.05) / 0.67);
+        sr.style.opacity = ((1 - spu) * 0.65).toFixed(3);
+        sr.style.transform = \`scale(\${(0.4 + easeOutCubic(spu) * 8.6).toFixed(2)})\`;
+        sr.style.borderColor = '#34d399';
+      } else {
+        sr.style.opacity = '0';
+      }
+    }
+    // Subtle card glow pulse on key attention beats
+    const cardEl = $('cardSlot').querySelector('.sc-card');
+    if (cardEl && (s.cardType === 'hook' || s.cardType === 'alert_row' || s.cardType === 'counter_win')) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4.6);
+      const glowRgb = s.cardType === 'alert_row' ? '239,68,68' : (s.cardType === 'counter_win' ? '52,211,153' : '251,191,36');
+      cardEl.style.boxShadow = \`0 12px 0 rgba(15,23,42,0.35), 0 0 \${(26 + pulse * 26).toFixed(0)}px rgba(\${glowRgb},\${(0.28 + pulse * 0.30).toFixed(2)}), 0 24px 48px rgba(0,0,0,0.42)\`;
     }
 
     const spk = s.speaker || 'a';

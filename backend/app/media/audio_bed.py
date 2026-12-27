@@ -77,6 +77,17 @@ MOOD_PROGRESSIONS = {
             [110.00, 164.81, 207.65, 277.18],  # Amaj7
         ],
     },
+    "indian_lofi": {
+        "chord_len": 8.0,
+        "lfo_hz": 0.14,
+        "gain": 0.13,
+        "chords": [
+            [146.83, 174.61, 220.00, 261.63],  # Dm7 (emotional hook/struggle)
+            [116.54, 174.61, 220.00, 293.66],  # Bbmaj7
+            [130.81, 164.81, 196.00, 261.63],  # C (gentle lift)
+            [146.83, 220.00, 261.63, 329.63],  # Dm9 (warm longing)
+        ],
+    },
 }
 
 
@@ -133,6 +144,28 @@ def generate_ambient_bed(
             chord_sig += np.sin(2.0 * np.pi * f * tc)
             chord_sig += 0.35 * np.sin(2.0 * np.pi * (f * detune) * tc)
         signal[mask] = chord_sig / (len(freqs) * 1.35)
+
+    # For `indian_lofi`: blend a subtle copyright-free tanpura drone + soft bansuri melody
+    if (mood or "").lower() == "indian_lofi":
+        # Warm Sa-Pa tanpura drone (D3 + A3 with gentle shimmer)
+        drone = 0.20 * np.sin(2.0 * np.pi * 146.83 * t) + 0.14 * np.sin(2.0 * np.pi * 220.00 * t)
+        drone += 0.08 * np.sin(2.0 * np.pi * 293.66 * t) * (0.75 + 0.25 * np.sin(2.0 * np.pi * 0.19 * t))
+        # Soft breathy bansuri phrases (D-minor pentatonic / Yaman-inspired arc, gentle vibrato)
+        melody = np.zeros(num_samples, dtype=np.float32)
+        notes = [587.33, 523.25, 440.00, 523.25, 659.25, 587.33, 440.00, 392.00]
+        note_len = 2.6
+        for ni in range(int(dur / note_len) + 1):
+            ns = int(ni * note_len * sample_rate)
+            ne = min(num_samples, ns + int((note_len * 0.88) * sample_rate))
+            if ne <= ns:
+                break
+            nt = np.linspace(0, (ne - ns) / float(sample_rate), ne - ns, endpoint=False)
+            nf = notes[ni % len(notes)]
+            vib = 1.0 + 0.006 * np.sin(2.0 * np.pi * 4.8 * nt)
+            env_n = np.sin(np.linspace(0, np.pi, ne - ns)) ** 1.3
+            melody[ns:ne] += 0.24 * np.sin(2.0 * np.pi * nf * vib * nt) * env_n
+            melody[ns:ne] += 0.06 * np.sin(2.0 * np.pi * 2.0 * nf * nt) * env_n
+        signal = 0.58 * signal + 0.22 * drone + 0.20 * melody
 
     # Keep subtle (-26 dB range before sidechain ducking)
     pcm = np.clip(signal * chord_env * global_env * lfo * float(preset["gain"]), -1.0, 1.0)
